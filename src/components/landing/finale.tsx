@@ -237,7 +237,7 @@ export const Finale: FC = (): ReactNode => {
                     {[
                         { label: 'LinkedIn', href: CONTACT.linkedin, note: 'in/bennett-payoyo' },
                         { label: 'GitHub', href: CONTACT.github, note: '@Yahiro025' },
-                        { label: 'Resume', href: CONTACT.resume, note: 'PDF · 2 pages' }
+                        { label: 'Resume', href: CONTACT.resume, note: 'PDF · 1 page' }
                     ].map(link => (
                         <li key={link.label} className='border-b border-bone-line sm:border-b-0 sm:border-r sm:px-6 sm:first:pl-0 sm:last:border-r-0 sm:last:pr-0'>
                             <a href={link.href} target='_blank' rel='noreferrer' className='group flex items-center justify-between gap-4 py-6'>

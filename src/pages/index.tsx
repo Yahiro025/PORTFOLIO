@@ -76,8 +76,8 @@ export const getStaticProps: GetStaticProps<HomeProps> = async () => {
             github,
             openSource
         },
-        // Hourly self-refresh; a failed fetch throws above and keeps the last good page.
-        revalidate: 3600
+        // Refreshes in the background at most every five minutes; a failed fetch throws above and keeps the last good page.
+        revalidate: 300
     }
 }
 

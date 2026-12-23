@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- Source of public/resume.pdf (printed as is) and template.pdf (printed with #template, which hides the
+     totals line so src/lib/resume.ts can draw the live one). Print both after an edit:
+     chrome --headless=new --no-pdf-header-footer --virtual-time-budget=15000 --print-to-pdf=OUT "file:///.../resume.html#template" -->
+<html lang="en"><head><meta charset="utf-8"><title>Bennett P. Payoyo - Resume</title>
+<link href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&family=Noto+Serif&display=block" rel="stylesheet">
+<style>
+@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}
+body{width:210mm;padding:10.5mm 18mm 0;font:10.4pt/1.32 Carlito,sans-serif;color:#273335}
+a{color:inherit;text-decoration:none}h1{font:400 25pt/1.15 'Noto Serif',serif;color:#18282a}
+.t{font-weight:700;font-size:11.5pt;color:#145e5c;margin:1pt 0 3pt}.t i,.s{color:#869795;font-weight:400;font-style:normal;margin:0 5pt}
+.c{font-size:10pt;color:#45575a}.c a.l{color:#145e5c}header{border-bottom:.8pt solid #9fb1b0;padding-bottom:6pt}
+h2{font-size:11pt;letter-spacing:.09em;color:#145e5c;margin:9pt 0 3pt;line-height:1.2}
+.r{display:flex;justify-content:space-between;align-items:baseline;margin-top:3.5pt}.r b{font-size:11pt;color:#18282a}
+.r span{color:#45575a}.r time{font-size:9.5pt;color:#45575a}b{color:#18282a}
+ul{list-style:none}li{padding-left:11pt;position:relative}li:before{content:'•';color:#145e5c;position:absolute;left:0}
+.big{font-size:11.8pt;font-weight:700;color:#18282a;margin-bottom:2pt}
+html.template .big{visibility:hidden}
+</style><script>if (location.hash === "#template") document.documentElement.classList.add("template")</script></head><body>
+<header><h1>Bennett P. Payoyo</h1><p class="t">Computer Science Student<i>/</i>AI &amp; Web Development</p>
+<p class="c">Muntinlupa, Metro Manila, Philippines<span class="s">·</span><a href="tel:+639913800307">+63 991 380 0307</a><span class="s">·</span><a href="mailto:bennettpayoyo3.14@gmail.com">bennettpayoyo3.14@gmail.com</a></p>
+<p class="c"><a class="l" href="https://github.com/Yahiro025">github.com/Yahiro025</a><span class="s">·</span><a class="l" href="https://www.linkedin.com/in/bennett-payoyo/">linkedin.com/in/bennett-payoyo</a><span class="s">·</span><a class="l" href="https://bennettpayoyo.vercel.app/">bennettpayoyo.vercel.app</a></p></header>
+<h2>OPEN SOURCE CONTRIBUTIONS</h2>
+<p class="big">75 merged pull requests across 48 upstream repositories (as of Dec 2026)</p>
+<ul>
+<li><b><a href="https://github.com/hotwired/turbo/pull/1605">Hotwire Turbo</a>:</b> Fixed relative frame URLs after redirects.</li>
+<li><b><a href="https://github.com/nodejs/undici/pull/5819">Undici</a>:</b> Fixed successful HTTP cache hits being reported as aborted.</li>
+<li><b><a href="https://github.com/prettier/prettier/pull/20015">Prettier</a>:</b> Added support for Angular’s @boundary and @error template blocks.</li>
+<li><b><a href="https://github.com/pnpm/pnpm/pull/14878">pnpm</a>:</b> Fixed POSIX command shims corrupting Windows-style paths; added regression tests.</li>
+<li><b><a href="https://github.com/Eugeny/tabby/pull/11651">Tabby</a>:</b> Added opt-in taskbar flashing and dock bounce when the terminal bell rings.</li>
+</ul>
+<h2>SELECTED PROJECTS</h2>
+<div class="r"><p><b><a href="https://tanglaw-project.vercel.app/">TANGLAW</a></b><span><span class="s">/</span>AI Scholarship Navigator</span></p><time>May 2026 – Present</time></div>
+<p>Built a <a href="https://github.com/Mikael1206/tanglaw/pull/3">LangChain chatbot</a> that answers questions from curated scholarship records, with cached retrieval and fallback across language models.</p>
+<div class="r"><b><a href="https://bicol-app.vercel.app/">Bicol–Tagalog–English Dictionary</a></b><time>May 2026 – Present</time></div>
+<p>Deployed a searchable dictionary with 9,000+ entries using Next.js and PostgreSQL full-text search.</p>
+<div class="r"><p><b><a href="https://github.com/alxxrzfyr/BANTAYOG">BANTAYOG</a></b><span><span class="s">/</span>Nutrition Subsidy Prototype</span></p><time>Jul 2026</time></div>
+<p>Contributed backend features for a QR food-credit prototype in a four-person team, with settlement on the Polygon Amoy testnet.</p>
+<div class="r"><p><b><a href="https://github.com/Jimuelle07/Booth-cwts-web">Booth</a></b><span><span class="s">/</span>Two-Player Gaming Platform</span></p><time>2026</time></div>
+<p>Co-developed a client-side multiplayer platform with four canvas games using React, Vite and Zustand.</p>
+<div class="r"><p><b><a href="https://reviewer-peach-three.vercel.app/">C-LABS</a></b><span><span class="s">/</span>C Programming Practice Platform</span></p><time>2025</time></div>
+<p>Built 60 challenges across 12 topics with the Monaco Editor and real GCC output through the Piston API.</p>
+<h2>EXPERIENCE</h2>
+<div class="r"><p><b>Mobile Engineer</b><span><span class="s">/</span>Wika PH</span></p><time>Oct 2026 – Present</time></div>
+<p>Support contributor workflows and test sign-up and access-control states.</p>
+<div class="r"><p><b>Designer (Volunteer)</b><span><span class="s">/</span>Develop for Good</span></p><time>Oct 2026 – Present</time></div>
+<p>Designed the Minnesota Benefits flow in Figma and tested selections in a separate Fluent Forms prototype.</p>
+<div class="r"><p><b>Media Partnership Lead</b><span><span class="s">/</span>Seekers Guild</span></p><time>Aug 2026 – Present</time></div>
+<p>Lead earned-media outreach to outlets, student publications, newsletters and podcasts.</p>
+<div class="r"><p><b>Backend AI Engineering Intern</b><span><span class="s">/</span>FlyRank AI</span></p><time>Jun – Aug 2026</time></div>
+<p>Completed an educational internship covering APIs, databases, authentication and AI integrations.</p>
+<h2>EDUCATION</h2>
+<div class="r"><p><b>Polytechnic University of the Philippines</b><span><span class="s">/</span>BS Computer Science<span class="s">·</span>GPA: 1.32 (1.00 is highest)</span></p><time>2025 – Present</time></div>
+<div class="r"><p><b>Bicol Regional Science High School</b><span><span class="s">/</span>STEM</span></p><time>2023 – 2025</time></div>
+<h2>AWARDS &amp; MEMBERSHIPS</h2>
+<p><b>First Runner-Up</b>, GDG on Campus PUP SparkFest Hackathon (BANTAYOG, Jul 2026)</p>
+<p><b>Top 20 Finalist</b>, CrypTita Plays Builder Showcase at WOCEE (BANTAYOG, 2026)</p>
+<p><b>Member</b>, AWS Cloud Club PUP and Junior Blockchain Education Consortium of the Philippines – PUP Manila (Oct 2025 – Aug 2026)</p>
+<h2>TECHNICAL SKILLS</h2>
+<p>TypeScript, JavaScript, C, Next.js, React, Node.js, Vite, Tailwind CSS, PostgreSQL, Supabase, Prisma, LangChain, RAG, Gemini API, Git, GitHub, Vercel, Railway, Render</p>
+</body></html>

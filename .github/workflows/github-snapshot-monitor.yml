@@ -1,5 +1,5 @@
-# Keeps the homepage GitHub snapshot fresh. The page revalidates itself hourly when visited (ISR), and
-# this job refreshes it once a day in case nobody did.
+# Keeps the homepage GitHub snapshot fresh. The page revalidates itself every five minutes when visited
+# (ISR), and this job refreshes it every three hours in case nobody did.
 #
 # Scheduled run: fresh -> pass. Stale -> refresh -> pass if fetchedAt moved, FAIL if the refresh did not
 # work, so GitHub only emails the owner about a real problem.
@@ -9,7 +9,7 @@ name: GitHub snapshot monitor
 on:
     schedule:
         # Off the busy top of the hour. GitHub may start scheduled runs several hours late.
-        - cron: '17 19 * * *'
+        - cron: '17 */3 * * *'
     workflow_dispatch:
         inputs:
             force_refresh:
@@ -29,7 +29,7 @@ jobs:
         timeout-minutes: 15
         env:
             SITE_URL: https://bennettpayoyo.vercel.app
-            MAX_AGE_SECONDS: '21600'
+            MAX_AGE_SECONDS: '10800'
             CRON_SECRET: ${{ secrets.CRON_SECRET }}
             # Empty on scheduled runs; 'true' only when a manual run ticks the box.
             FORCE_REFRESH: ${{ inputs.force_refresh }}

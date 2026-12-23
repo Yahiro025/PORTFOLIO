@@ -15,6 +15,17 @@ const nextConfig: NextConfig = {
         cpus: 1,
         workerThreads: false
     },
+    // The static PDF is only the fallback, so the live resume must win over public/.
+    async rewrites() {
+        return {
+            beforeFiles: [{ source: '/resume.pdf', destination: '/api/resume' }],
+            afterFiles: [],
+            fallback: []
+        }
+    },
+    outputFileTracingIncludes: {
+        '/api/resume': ['./src/assets/resume/template.pdf', './src/assets/resume/Carlito-Bold.ttf', './public/resume.pdf']
+    },
     async headers() {
         return [
             {
@@ -25,12 +36,6 @@ const nextConfig: NextConfig = {
             },
             {
                 source: '/og.jpg',
-                headers: [
-                    { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }
-                ]
-            },
-            {
-                source: '/resume.pdf',
                 headers: [
                     { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }
                 ]
