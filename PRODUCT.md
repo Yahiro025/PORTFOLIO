@@ -30,13 +30,13 @@ The GitHub section renders a statically generated snapshot; a failed fetch keeps
 
 ## Capabilities and Constraints
 
-Data lives in `src/constants/folio.ts`: `openSource` (four merged PRs, verified against the GitHub API), `projects` (BANTAYOG, Bikol Dictionary, TANGLAW, C-LABS, ScholarAid, Booth), `TIMELINE`, `TOOLBOX`, `CONTACT`. `validatePortfolioItems` in `src/lib/portfolio.ts` enforces unique ids and HTTPS live URLs.
+Data lives in `src/constants/folio.ts`: `openSource` (display copy only: `src/lib/open-source.ts` fetches the merged PRs, stars, and totals from GitHub on every refresh), `projects` (BANTAYOG, Bikol Dictionary, TANGLAW, C-LABS, ScholarAid, Booth), `TIMELINE`, `TOOLBOX`, `CONTACT`. `validatePortfolioItems` in `src/lib/portfolio.ts` enforces unique ids and HTTPS live URLs.
 
 Technical facts: Next.js Pages Router, `getStaticProps` home, path alias `@/` for `src/`. Do not invent contact channels, testimonials, customers, metrics, pricing, or employment claims beyond the resume and folio record.
 
 ## Brand Commitments
 
-Name Bennett Payoyo. GitHub `@Yahiro025`. LinkedIn `in/bennett-payoyo`. Email `bennettpayoyo3.14@gmail.com`. Profile cut-out assets `/profile-480.webp`, `/profile-640.webp`, `/profile-1080.webp`. Share image `/og.jpg`.
+Name Bennett Payoyo. GitHub `@Yahiro025`. LinkedIn `in/bennett-payoyo`. Email `bennettpayoyo3.14@gmail.com`. Hero portrait assets: cartoon `/cartoon-600.webp`, `/cartoon.webp` (default) and real photo `/real-600.webp`, `/real.webp` (revealed on hover or tap), face-aligned 3:4. Share image `/og.jpg`.
 
 Visual world (recorded in DESIGN.md): ink and bone grounds with one accent body that cycles on every click (ember, cobalt, mustard; ember is the resting default); disc, ring and dot geometry; full-bleed colour floods. The user pinned gravity-design.de as the reference grammar, including its interaction set: Kepler-orbit hero, cursor gravity, pinned manifesto-to-orbit sequence, big-bang constellation, reading wave, and horizon finale.
 

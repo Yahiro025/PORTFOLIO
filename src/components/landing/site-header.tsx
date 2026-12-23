@@ -31,6 +31,7 @@ export const SiteHeader: FC = (): ReactNode => {
         let bounds: SectionBound[] = []
         let boundsDirty = true
         let lastSection = ''
+        let hasSection = false
         let lastTone = ''
         let current: HTMLElement | undefined
 
@@ -74,16 +75,31 @@ export const SiteHeader: FC = (): ReactNode => {
                     document.documentElement.dataset.headerTone = nextTone
                     setTone(nextTone)
                 }
-                if (current.id !== lastSection) {
-                    if (lastSection) window.dispatchEvent(new Event('gravity:section'))
-                    lastSection = current.id
+                // Section identity survives stages with an empty id: fall back to the
+                // nearest ancestor id, then to an explicit data-section label.
+                const section = current.id || current.closest('[id]')?.id || current.dataset.section || ''
+                if (!hasSection || section !== lastSection) {
+                    if (hasSection) window.dispatchEvent(new Event('gravity:section'))
+                    lastSection = section
+                    hasSection = true
                 }
             }
         }
-        const onScroll = () => requestFrame(job)
+        let cancelFrame: (() => void) | null = null
+        const scheduled: FrameJob = {
+            read: () => job.read?.(),
+            write: () => {
+                cancelFrame = null
+                job.write?.()
+            }
+        }
+        const schedule = () => {
+            if (!cancelFrame) cancelFrame = requestFrame(scheduled)
+        }
+        const onScroll = schedule
         const onResize = () => {
             boundsDirty = true
-            requestFrame(job)
+            schedule()
         }
 
         onResize()
@@ -101,6 +117,7 @@ export const SiteHeader: FC = (): ReactNode => {
             window.removeEventListener('scroll', onScroll)
             window.removeEventListener('resize', onResize)
             observer?.disconnect()
+            cancelFrame?.()
         }
     }, [])
 

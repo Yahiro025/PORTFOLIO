@@ -1,91 +1,5 @@
-@import 'tailwindcss';
-/* ejected from shadcn@4.2.0 */
-@theme inline {
-  @keyframes accordion-down {
-    from {
-      height: 0;
-    }
-    to {
-      height: var(
-        --radix-accordion-content-height,
-        var(--accordion-panel-height, auto)
-      );
-    }
-  }
+@import 'tailwindcss' source('../');
 
-  @keyframes accordion-up {
-    from {
-      height: var(
-        --radix-accordion-content-height,
-        var(--accordion-panel-height, auto)
-      );
-    }
-    to {
-      height: 0;
-    }
-  }
-}
-
-/* Custom variants */
-@custom-variant data-open {
-  &:where([data-state="open"]),
-  &:where([data-open]:not([data-open="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-closed {
-  &:where([data-state="closed"]),
-  &:where([data-closed]:not([data-closed="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-checked {
-  &:where([data-state="checked"]),
-  &:where([data-checked]:not([data-checked="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-unchecked {
-  &:where([data-state="unchecked"]),
-  &:where([data-unchecked]:not([data-unchecked="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-selected {
-  &:where([data-selected="true"]) {
-    @slot;
-  }
-}
-
-@custom-variant data-disabled {
-  &:where([data-disabled="true"]),
-  &:where([data-disabled]:not([data-disabled="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-active {
-  &:where([data-state="active"]),
-  &:where([data-active]:not([data-active="false"])) {
-    @slot;
-  }
-}
-
-@custom-variant data-horizontal {
-  &:where([data-orientation="horizontal"]) {
-    @slot;
-  }
-}
-
-@custom-variant data-vertical {
-  &:where([data-orientation="vertical"]) {
-    @slot;
-  }
-}
 
 @utility no-scrollbar {
   -ms-overflow-style: none;
@@ -97,98 +11,14 @@
 }
 
 @theme {
-    --font-sans: var(--font-sans);
     --font-mono: var(--font-geist-mono);
-    --font-heading: var(--font-sans);
 
-    --color-background: var(--background);
-    --color-foreground: var(--foreground);
-    --color-card: var(--card);
-    --color-card-foreground: var(--card-foreground);
-    --color-popover: var(--popover);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-primary: var(--primary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-secondary: var(--secondary);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-muted: var(--muted);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-accent: var(--accent);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-destructive: var(--destructive);
-    --color-border: var(--border);
-    --color-input: var(--input);
     --color-ring: var(--ring);
-    --color-chart-1: var(--chart-1);
-    --color-chart-2: var(--chart-2);
-    --color-chart-3: var(--chart-3);
-    --color-chart-4: var(--chart-4);
-    --color-chart-5: var(--chart-5);
-    --color-sidebar: var(--sidebar);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-ring: var(--sidebar-ring);
-
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
     --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
-
 }
 
-:root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
-}
 
-@layer base {
-    * {
-        @apply border-border outline-ring/50;
-    }
-    body {
-        @apply bg-background text-foreground;
-    }
-    html {
-        @apply font-sans;
-    }
-}
 
 
 /* ------------------------------------------------------------------
@@ -200,21 +30,17 @@
     --ink-2: #1a1a18;
     --ink-line: #2c2b28;
     --bone: #eeebe4;
-    --bone-2: #dcd8ce;
     --bone-line: #c9c4b8;
     --ember: #ff5b2e;
     --ember-hot: #ff7a52;
     --muted-on-ink: #a3a097;
     --muted-on-bone: #5a574f;
     --muted-on-ember: #3b1a0f;
+    --radius: 0.625rem;
 
-    --background: var(--ink);
-    --foreground: var(--bone);
     --ring: var(--ember);
-    --border: var(--ink-line);
 
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-    --ease-orbit: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 @theme inline {
@@ -222,14 +48,12 @@
     --color-ink-2: var(--ink-2);
     --color-ink-line: var(--ink-line);
     --color-bone: var(--bone);
-    --color-bone-2: var(--bone-2);
     --color-bone-line: var(--bone-line);
     --color-ember: var(--ember);
     --color-ember-hot: var(--ember-hot);
     --color-muted-ink: var(--muted-on-ink);
     --color-muted-bone: var(--muted-on-bone);
     --color-muted-ember: var(--muted-on-ember);
-    --font-display: var(--font-sans);
 
     /* Type ramp: every size on the landing page comes from these steps. */
     --text-micro: 0.75rem;
@@ -252,8 +76,6 @@
     --text-display--line-height: 0.92;
     --text-display-lg: clamp(2.4rem, 6.4vw, 6.4rem);
     --text-display-lg--line-height: 0.92;
-    --text-flood: clamp(2.6rem, 8.2vw, 8.4rem);
-    --text-flood--line-height: 0.92;
 }
 
 html {
@@ -296,7 +118,7 @@ body {
 .tone-ember { background: var(--ember); color: var(--ink); }
 
 .display {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-weight: 700;
     letter-spacing: -0.035em;
     line-height: 0.92;
@@ -316,15 +138,6 @@ body {
     text-underline-offset: 0.18em;
 }
 
-/* Hero bodies settle once, from an already-visible pose. */
-@keyframes body-settle {
-    from { transform: translate3d(var(--from-x, 0), var(--from-y, 0), 0) scale(0.92); }
-    to { transform: translate3d(0, 0, 0) scale(1); }
-}
-.body-settle {
-    animation: body-settle 1400ms var(--ease-out) both;
-    animation-delay: var(--delay, 0ms);
-}
 
 @keyframes pulse-dot {
     0% { transform: scale(1); opacity: 0.65; }
@@ -356,7 +169,6 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    .body-settle,
     .pulse-dot::after { animation: none !important; }
     .work-lens,
     .expand { transition: none !important; }
@@ -489,8 +301,7 @@ html.js-motion .is-struck .mf-underline::after { transform: scaleX(1); }
 }
 
 .orbit-layer { position: absolute; inset: 0; overflow: hidden; visibility: hidden; user-select: none; -webkit-user-select: none; }
-.orbit-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; perspective: 1800px; }
-.orbit-world { position: relative; width: 0; height: 0; transform-style: preserve-3d; }
+.orbit-world { position: relative; width: 0; height: 0; }
 .orbit-card {
     position: absolute; top: 0; left: 0; border-radius: 6px; overflow: hidden;
     background: var(--ink-2); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
@@ -604,9 +415,6 @@ html.rich-motion .cn-section { margin-top: -100svh; }
     .cn-flow { margin-top: 0; padding-top: 2.5rem; }
     .cn-flow .cn-panel { margin-top: 0; }
 }
-@media (prefers-reduced-motion: reduce) {
-    .cn-center, .cn-center-inner, .cn-center a { transition: none; }
-}
 
 /* That's me: stacked sticky keys and a reading wave. */
 .bio { --bio-top: 22svh; --bio-step: calc(clamp(1.6rem, 3.4vw, 3.4rem) * 1.1); }
@@ -704,6 +512,7 @@ html.rich-motion .cn-section { margin-top: -100svh; }
 
 @media (prefers-reduced-motion: reduce) {
     .mf-ring-track, .cn-track, .cn-counter, .cn-cases, .site-footer-tick i, .orbit-progress::after { animation: none !important; }
+    .cn-center, .cn-center-inner, .cn-center a { transition: none; }
     .cn-track { transform: rotate(var(--a, 0deg)); }
     .cn-counter { transform: rotate(calc(var(--a, 0deg) * -1)); }
     .cn-field { transition: none; }
@@ -733,7 +542,6 @@ html:is(.is-scrolled, .glyph-docked, .glyph-flying) #dock-target { width: 44px; 
 
 /* Lean mode for low-power or no-hardware-GPU devices. */
 html.low-power { scroll-behavior: auto; transition: none; }
-html.low-power .body-settle,
 html.low-power .pulse-dot::after,
 html.low-power .mf-ring-track,
 html.low-power .cn-track,

@@ -6,19 +6,65 @@ export interface FrameJob {
     write?: () => void
 }
 
-const once = new Set<FrameJob>()
-const loops = new Set<FrameJob>()
+// One registration per request: a cancel handle only affects the registration it created.
+interface Registration {
+    cancelled: boolean
+}
+
+interface FrameEntry {
+    job: FrameJob
+    loop?: Registration
+    once?: Registration
+}
+
+const once = new Map<FrameJob, Registration>()
+const loops = new Map<FrameJob, Registration>()
 let before: ((time: number) => boolean | void) | null = null
 let raf = 0
+// Jobs in the running frame whose write has not begun; repeats collapse instead of queueing a second run.
+let inFlight: Map<FrameJob, FrameEntry> | null = null
 
 const flush = (time: number) => {
     raf = 0
-    const keepBefore = before ? before(time) !== false : false
-    const jobs = [...loops, ...once]
-    once.clear()
-    for (const job of jobs) job.read?.()
-    for (const job of jobs) job.write?.()
-    if ((loops.size || once.size || keepBefore) && !raf) raf = requestAnimationFrame(flush)
+    let keepBefore = false
+
+    try {
+        try {
+            keepBefore = before ? before(time) !== false : false
+        } catch {}
+
+        const frame = new Map<FrameJob, FrameEntry>()
+        for (const [job, registration] of loops) frame.set(job, { job, loop: registration })
+        for (const [job, registration] of once) {
+            const entry = frame.get(job)
+            if (entry) entry.once = registration
+            else frame.set(job, { job, once: registration })
+        }
+        once.clear()
+        inFlight = frame
+
+        for (const entry of frame.values()) {
+            try {
+                entry.job.read?.()
+            } catch {}
+        }
+
+        for (const entry of frame.values()) {
+            frame.delete(entry.job)
+            const active = (entry.loop && !entry.loop.cancelled) || (entry.once && !entry.once.cancelled)
+            if (!active) continue
+            try {
+                entry.job.write?.()
+            } catch {}
+        }
+    } finally {
+        inFlight = null
+        if (raf && !loops.size && !once.size && !keepBefore && !before) {
+            cancelAnimationFrame(raf)
+            raf = 0
+        }
+        if ((loops.size || once.size || keepBefore) && !raf) raf = requestAnimationFrame(flush)
+    }
 }
 
 const schedule = () => {
@@ -26,18 +72,33 @@ const schedule = () => {
 }
 
 // Runs a job once on the next frame; repeated requests within a frame collapse into one.
-export const requestFrame = (job: FrameJob): void => {
-    once.add(job)
+// Returns a cancel function that prevents this registration while it is still pending.
+export const requestFrame = (job: FrameJob): (() => void) => {
+    const entry = inFlight?.get(job)
+    if (entry && ((entry.loop && !entry.loop.cancelled) || (entry.once && !entry.once.cancelled))) return () => {}
+
+    const registration: Registration = { cancelled: false }
+    once.set(job, registration)
     schedule()
+
+    return () => {
+        registration.cancelled = true
+        if (once.get(job) === registration) once.delete(job)
+    }
 }
 
 // Runs a job every frame until the returned stop function is called.
 export const addLoop = (job: FrameJob): (() => void) => {
-    loops.add(job)
+    const previous = loops.get(job)
+    if (previous) previous.cancelled = true
+
+    const registration: Registration = { cancelled: false }
+    loops.set(job, registration)
     schedule()
 
     return () => {
-        loops.delete(job)
+        registration.cancelled = true
+        if (loops.get(job) === registration) loops.delete(job)
     }
 }
 

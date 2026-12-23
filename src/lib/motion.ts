@@ -1,4 +1,8 @@
-export const clamp01 = (value: number): number => value < 0 ? 0 : value > 1 ? 1 : value
+export const clamp01 = (value: number): number => {
+    if (!Number.isFinite(value) || value <= 0) return 0
+
+    return value >= 1 ? 1 : value
+}
 
 export const easeOutCubic = (t: number): number => 1 - Math.pow(1 - t, 3)
 
@@ -7,11 +11,13 @@ export const easeInOutCubic = (t: number): number => t < 0.5 ? 4 * t * t * t : 1
 export const smoothstep = (t: number): number => t * t * (3 - 2 * t)
 
 export const normAngle = (angle: number): number => {
+    if (!Number.isFinite(angle)) return 0
+
     let a = angle % (Math.PI * 2)
     if (a > Math.PI) a -= Math.PI * 2
     if (a < -Math.PI) a += Math.PI * 2
 
-    return a
+    return a === 0 ? 0 : a
 }
 
 export const prefersReducedMotion = (): boolean =>
@@ -20,38 +26,8 @@ export const prefersReducedMotion = (): boolean =>
 export const finePointer = (): boolean =>
     typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches
 
-let gpuCached: boolean | null = null
-
 export const isSoftwareRenderer = (renderer: string): boolean =>
     /swiftshader|llvmpipe|software|basic render driver|mesa offscreen|subzero/i.test(renderer)
-
-export const hasHardwareGpu = (): boolean => {
-    if (typeof document === 'undefined') return true
-    if (gpuCached !== null) return gpuCached
-
-    try {
-        const canvas = document.createElement('canvas')
-        const options: WebGLContextAttributes = { failIfMajorPerformanceCaveat: true }
-        const gl = (canvas.getContext('webgl', options) || canvas.getContext('experimental-webgl', options)) as WebGLRenderingContext | null
-        if (gl) {
-            let renderer = ''
-            try {
-                const dbg = gl.getExtension('WEBGL_debug_renderer_info')
-                renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : ''
-            } catch {
-                // Blocked debug renderer info still leaves failIfMajorPerformanceCaveat as the signal.
-            }
-            gl.getExtension('WEBGL_lose_context')?.loseContext()
-            gpuCached = !isSoftwareRenderer(renderer)
-        } else {
-            gpuCached = false
-        }
-    } catch {
-        gpuCached = false
-    }
-
-    return gpuCached
-}
 
 export const detectLowPower = (env: {
     reduced: boolean
@@ -75,7 +51,7 @@ export const isLowPowerDevice = (): boolean => {
 
     return detectLowPower({
         reduced: prefersReducedMotion(),
-        hardwareGpu: hasHardwareGpu(),
+        hardwareGpu: true,
         cores: nav?.hardwareConcurrency,
         memoryGb: nav?.deviceMemory,
         saveData: nav?.connection?.saveData
@@ -90,11 +66,14 @@ export const richMotion = (): boolean =>
 export const pinProgress = (wrap: HTMLElement, rect: DOMRect = wrap.getBoundingClientRect()): number => {
     const reserve = rect.height - window.innerHeight
 
-    return reserve > 0 ? clamp01(-rect.top / reserve) : rect.top <= 0 ? 1 : 0
+    return reserve > 0 ? clamp01(-rect.top / reserve) : rect.top < 0 ? 1 : 0
 }
 
 // Splits text into per-character spans, keeping whitespace as text nodes.
 export const splitChars = (root: HTMLElement, className: string): HTMLSpanElement[] => {
+    const existing = Array.from(root.querySelectorAll<HTMLSpanElement>(`.${className}`))
+    if (existing.length) return existing
+
     const chars: HTMLSpanElement[] = []
 
     const walk = (node: Node) => {

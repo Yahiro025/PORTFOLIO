@@ -1,51 +1,22 @@
 import type { FC, ReactNode } from 'react'
 import type { FrameJob } from '@/lib/frame'
+import type { Satellite } from '@/lib/physics'
+import type { OpenSourceProps } from '@/types'
 
 import { useEffect, useRef } from 'react'
 import { ArrowRight } from 'lucide-react'
 
-import { DepthPortrait } from '@/components/landing/depth-portrait'
+import { HoverPortrait } from '@/components/landing/hover-portrait'
 import { addLoop, requestFrame } from '@/lib/frame'
 import {
     clamp01,
     isLowPowerDevice,
-    normAngle,
     prefersReducedMotion,
     smoothstep,
     splitChars
 } from '@/lib/motion'
-
-interface Guide {
-    cx: number
-    cy: number
-    rx: number
-    ry: number
-    rot: number
-    opacity: number
-    fx: number
-    fy: number
-}
-
-interface Satellite {
-    homeR: number
-    homeA: number
-    apoOffset: number
-    reachMax: number
-    coreMin: number
-    theta: number
-    vel: number
-    apo: number
-    peri: number
-    apoAng: number
-    resting: boolean
-    loops: number
-    active: number
-    gate: number
-    accel: number
-    x: number
-    y: number
-    guide: Guide | null
-}
+import { satelliteEnvelope, stepSatellite } from '@/lib/physics'
+import { joinNames } from '@/lib/utils'
 
 interface Transform {
     tx: number
@@ -53,27 +24,6 @@ interface Transform {
     scale: number
 }
 
-const PROOF = 'Computer Science student at PUP Manila. 27 pull requests merged across 16 open-source projects including Tabby, Prettier, Leaflet, Solid, Hono and Node.js’s Undici.'
-
-// Orbit feel: seconds, radians, and design units (unit, rescaled per viewport).
-const OMEGA = (2 * Math.PI) / 1.3
-const RAMP_SEC = 0.5
-const RADIAL_POW = 1.25
-const DECAY_POW = 2.2
-const SPEED_FLOOR = 0.35
-const MIN_LOOPS = 2.2
-const TAU_SHAPE = 0.35
-const SHAPE_RATE = 700
-const TAU_ANGLE = 0.5
-const HOME_E = 0.1
-const HOME_ANGLE = 1.2
-const SPRING_K = 160
-const SPRING_D = 16
-const GATE_SEC = 0.5
-const WAKE = 0.05
-const MAX_STEP = 1 / 90
-const ENV_HOLD = 0.9
-const ENV_RELEASE = 1.8
 const SMALL_ANGLE = Math.atan2(-111.5, 149)
 const RING_ANGLE = Math.atan2(264, -1)
 const DOCK_AT = 24
@@ -81,6 +31,7 @@ const UNDOCK_AT = 8
 const SPINUP_MS = 850
 const FLIGHT_MS = 1800
 const FLIGHT_EASE = 'cubic-bezier(0.45, 0, 0.15, 1)'
+const MAX_STEP = 1 / 90
 
 const makeSatellite = (homeA: number, apoOffset: number): Satellite => ({
     homeR: 0,
@@ -103,75 +54,10 @@ const makeSatellite = (homeA: number, apoOffset: number): Satellite => ({
     guide: null
 })
 
-// One Kepler-like step: the orbit stretches toward the attractor, loops, then springs home.
-const stepSatellite = (s: Satellite, dt: number, env: number, dirTo: number, reachTo: number, unit: number, cx: number, cy: number) => {
-    if (s.resting && env < WAKE) return
-    if (s.resting) {
-        s.loops = 0
-        s.active = 0
-        s.gate = 0
-    }
-    s.resting = false
-    s.active += dt
-
-    const targetPeri = s.homeR - env * Math.max(0, s.homeR - s.coreMin)
-    const targetApo = targetPeri + env * Math.min(reachTo, s.reachMax)
-    const mix = clamp01(env / (WAKE * 4))
-    const targetApoAng = s.theta + normAngle(dirTo + s.apoOffset - s.theta) * mix
-
-    const kShape = 1 - Math.exp(-dt / TAU_SHAPE)
-    const cap = SHAPE_RATE * unit * dt
-    const soft = (step: number) => cap * Math.tanh(step / cap)
-    s.apo += soft((targetApo - s.apo) * kShape)
-    s.peri += soft((targetPeri - s.peri) * kShape)
-    s.apoAng += normAngle(targetApoAng - s.apoAng) * (1 - Math.exp(-dt / TAU_ANGLE))
-
-    const a = (s.apo + s.peri) / 2
-    const e = (s.apo - s.peri) / (s.apo + s.peri)
-    const r = a * (1 - e * e) / (1 - e * Math.cos(s.theta - s.apoAng))
-
-    const ramp = smoothstep(clamp01(s.active / RAMP_SEC))
-    const decel = 1 - (1 - SPEED_FLOOR) * Math.pow(clamp01(s.loops / MIN_LOOPS), DECAY_POW)
-    const kepler = OMEGA * ramp * decel * Math.pow(s.homeR / r, RADIAL_POW)
-    const err = normAngle(s.theta - s.homeA)
-    s.gate = s.loops >= MIN_LOOPS ? s.gate + dt : 0
-    const homing = clamp01(1 - e / HOME_E) * clamp01(1 - Math.abs(err) / HOME_ANGLE) * clamp01(s.gate / GATE_SEC)
-    const accel = (kepler - s.vel) * 40 * (1 - homing) + (-SPRING_K * err - SPRING_D * s.vel) * homing
-
-    s.accel = accel
-    s.vel += accel * dt
-    s.theta += s.vel * dt
-    s.loops += Math.abs(s.vel) * dt / (Math.PI * 2)
-
-    const now = a * (1 - e * e) / (1 - e * Math.cos(s.theta - s.apoAng))
-    s.x = cx + now * Math.cos(s.theta)
-    s.y = cy + now * Math.sin(s.theta)
-    s.guide = e > 0.01
-        ? {
-            cx: cx + a * e * Math.cos(s.apoAng),
-            cy: cy + a * e * Math.sin(s.apoAng),
-            rx: a,
-            ry: a * Math.sqrt(Math.max(0, 1 - e * e)),
-            rot: s.apoAng * 180 / Math.PI,
-            opacity: Math.min(0.9, e * 2.2),
-            fx: cx + (s.apo - s.peri) * Math.cos(s.apoAng),
-            fy: cy + (s.apo - s.peri) * Math.sin(s.apoAng)
-        }
-        : null
-
-    if (
-        homing > 0.999 && Math.abs(err) < 0.01 && Math.abs(s.vel) < 0.05 &&
-        Math.abs(s.apo - s.homeR) < 5 * unit && Math.abs(s.peri - s.homeR) < 5 * unit && env < WAKE
-    ) {
-        s.resting = true
-        s.vel = 0
-        s.guide = null
-    }
-}
-
 const transformString = (t: Transform) => `translate(${t.tx.toFixed(2)}px, ${t.ty.toFixed(2)}px) scale(${t.scale.toFixed(4)})`
 
-export const Hero: FC = (): ReactNode => {
+export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
+    const proof = `Computer Science student at PUP Manila. ${openSource.prCount} pull requests merged across ${openSource.repoCount} open-source projects including ${joinNames(openSource.contributions.slice(0, 6).map(repo => repo.project))}.`
     const heroRef = useRef<HTMLElement>(null)
     const svgRef = useRef<SVGSVGElement>(null)
     const massRef = useRef<SVGCircleElement>(null)
@@ -198,9 +84,18 @@ export const Hero: FC = (): ReactNode => {
         const root = document.documentElement
         const reduced = prefersReducedMotion()
         const staticMode = reduced || isLowPowerDevice()
+        const finePointer = window.matchMedia('(pointer: fine)').matches
         const small = makeSatellite(SMALL_ANGLE, 0)
         const ring = makeSatellite(RING_ANGLE, 0.5)
 
+        const dockTargetEl = document.getElementById('dock-target')
+        const view = { y: 0, width: 0, height: 0 }
+
+        let heroRect: DOMRect | null = null
+        let dockTargetRect: DOMRect | null = null
+        let dockTargetDirty = true
+        let layoutPending = true
+        let layoutReady = false
         let width = 0
         let height = 0
         let cx = 0
@@ -211,6 +106,7 @@ export const Hero: FC = (): ReactNode => {
         let ringOut = 0
         let docked = false
         let flying = false
+        let flight: 'dock' | 'undock' | null = null
         let dockScrollY = 0
         let dockTransform: Transform = { tx: 0, ty: 0, scale: 1 }
         let clickAt: number | null = null
@@ -218,10 +114,16 @@ export const Hero: FC = (): ReactNode => {
         let reachLimit = Infinity
         let clicked = false
         let introDone = staticMode
+        let introPending = !staticMode
         let stopLoop: (() => void) | null = null
         let last = 0
         let animation: Animation | null = null
         let spinTimer = 0
+        let pendingClick: { x: number; y: number } | null = null
+        let clickPoint: { x: number; y: number } | null = null
+        let cancelScroll: (() => void) | null = null
+        let cancelLayout: (() => void) | null = null
+        let cancelClick: (() => void) | null = null
 
         const home = (s: Satellite) => ({ x: cx + s.homeR * Math.cos(s.homeA), y: cy + s.homeR * Math.sin(s.homeA) })
 
@@ -239,16 +141,28 @@ export const Hero: FC = (): ReactNode => {
         // Where the glyph lands: the header mark slot, or off-screen when the slot is hidden.
         const dockedTransform = (): Transform => {
             const box = bounds()
-            const target = document.getElementById('dock-target')?.getBoundingClientRect()
-            if (!target || target.width === 0) {
-                return { tx: -(box.left + box.width) - 60, ty: dockScrollY, scale: 1 }
-            }
-            const scale = Math.min(target.width / box.width, target.height / box.height)
+            const boxLeft = Number.isFinite(box.left) ? box.left : 0
+            const boxTop = Number.isFinite(box.top) ? box.top : 0
+            const boxWidth = Number.isFinite(box.width) ? Math.max(0, box.width) : 0
+            const boxHeight = Number.isFinite(box.height) ? Math.max(0, box.height) : 0
+            const scroll = Number.isFinite(dockScrollY) ? dockScrollY : 0
+            const offscreen: Transform = { tx: -(boxLeft + boxWidth) - 60, ty: scroll, scale: 1 }
+            const target = dockTargetRect
+            if (!target) return offscreen
+            const targetLeft = Number.isFinite(target.left) ? target.left : 0
+            const targetTop = Number.isFinite(target.top) ? target.top : 0
+            const targetWidth = Number.isFinite(target.width) ? Math.max(0, target.width) : 0
+            const targetHeight = Number.isFinite(target.height) ? Math.max(0, target.height) : 0
+            if (targetWidth === 0 || targetHeight === 0 || boxWidth === 0 || boxHeight === 0) return offscreen
+            const scale = Math.min(targetWidth / boxWidth, targetHeight / boxHeight)
+            if (!Number.isFinite(scale) || scale <= 0) return offscreen
+            const tx = targetLeft + (targetWidth - boxWidth * scale) / 2 - scale * boxLeft
+            const ty = targetTop + (targetHeight - boxHeight * scale) / 2 - scale * boxTop + scroll
 
             return {
                 scale,
-                tx: target.left + (target.width - box.width * scale) / 2 - scale * box.left,
-                ty: target.top + (target.height - box.height * scale) / 2 - scale * box.top + dockScrollY
+                tx: Number.isFinite(tx) ? tx : 0,
+                ty: Number.isFinite(ty) ? ty : 0
             }
         }
 
@@ -311,12 +225,30 @@ export const Hero: FC = (): ReactNode => {
             attractorEl.setAttribute('opacity', Math.min(0.9, env * 1.8).toFixed(3))
         }
 
+        // #dock-target animates 0→44px, so a rect cached during spin-up lands the flight short.
+        // Refresh every frame while a flight is active; stable docked state reads only when dirty.
+        const readDockTarget = () => {
+            if (!dockTargetDirty && !flying) return
+            dockTargetRect = dockTargetEl?.getBoundingClientRect() ?? null
+            dockTargetDirty = false
+        }
+
+        const readLayout = () => {
+            if (!layoutPending) return
+            heroRect = hero.getBoundingClientRect()
+            layoutPending = false
+            layoutReady = true
+            readDockTarget()
+        }
+
         const layout = () => {
-            const rect = hero.getBoundingClientRect()
-            width = rect.width
-            height = rect.height
+            if (!layoutReady || !heroRect) return
+            layoutReady = false
+            width = heroRect.width
+            height = heroRect.height
             const wide = width >= 768
-            unit = 0.7 * (wide ? Math.min(width / 1920, height / 1080) : (width / 1920) * 2.1)
+            const rawUnit = 0.7 * (wide ? Math.min(width / 1920, height / 1080) : (width / 1920) * 2.1)
+            unit = Number.isFinite(rawUnit) && rawUnit > 0 ? rawUnit : 0
             cx = wide ? width * 0.585 : width * 0.3
             cy = wide ? height * 0.42 : Math.max(150, height * 0.2)
             massR = 104.5 * unit
@@ -349,30 +281,30 @@ export const Hero: FC = (): ReactNode => {
             })
             paint(0)
 
-            if (taglineRef.current) {
-                taglineRef.current.style.left = `${cx + massR + 22 * (unit / 0.525)}px`
-                taglineRef.current.style.top = `${cy}px`
-            }
             if (docked && !flying) {
                 dockTransform = dockedTransform()
                 svg.style.transform = transformString(dockTransform)
             }
         }
 
-        const envelope = (now: number) => {
-            if (clickAt === null) return 0
-            const t = (now - clickAt) / 1000
-            if (t <= ENV_HOLD) return 1
-            const u = (t - ENV_HOLD) / ENV_RELEASE
-
-            return u >= 1 ? 0 : 1 - smoothstep(u)
-        }
-
         const frame = () => {
+            layout()
+            if (introPending && width > 0) {
+                introPending = false
+                const intro = (s: Satellite, offset: number, apo: number, peri: number) => {
+                    s.resting = false
+                    s.theta = s.homeA - offset
+                    s.apo = apo
+                    s.peri = peri
+                    s.apoAng = s.theta
+                }
+                intro(small, 4.0, 1500 * unit, 500 * unit)
+                intro(ring, 4.6, 1650 * unit, 600 * unit)
+            }
             const now = performance.now()
             const dt = last ? Math.min(0.033, (now - last) / 1000) : 1 / 60
             last = now
-            const env = envelope(now)
+            const env = clickAt === null ? 0 : satelliteEnvelope((now - clickAt) / 1000)
             const dir = Math.atan2(attractor.y - cy, attractor.x - cx)
             const reach = Math.min(Math.hypot(attractor.x - cx, attractor.y - cy), reachLimit)
 
@@ -405,7 +337,11 @@ export const Hero: FC = (): ReactNode => {
                 last = 0
             }
         }
-        const heroJob: FrameJob = { write: frame }
+        const readFrame = () => {
+            readLayout()
+            readDockTarget()
+        }
+        const heroJob: FrameJob = { read: readFrame, write: frame }
 
         const wake = () => {
             if (stopLoop || staticMode) return
@@ -424,14 +360,26 @@ export const Hero: FC = (): ReactNode => {
 
         let checkScroll = () => {}
 
+        const cancelFlight = () => {
+            if (!animation) return
+            const anim = animation
+            animation = null
+            anim.onfinish = null
+            anim.oncancel = null
+            anim.cancel()
+        }
+
         const land = (anim: Animation, final: () => void) => {
             animation = anim
             const done = () => {
                 if (animation !== anim) return
                 animation = null
+                anim.onfinish = null
+                anim.oncancel = null
                 final()
                 anim.cancel()
                 flying = false
+                flight = null
                 root.classList.remove('glyph-flying')
                 svg.classList.remove('is-flying')
                 updateHint()
@@ -442,14 +390,16 @@ export const Hero: FC = (): ReactNode => {
         }
 
         const dock = () => {
-            if (docked || flying) return
+            if (docked || flying || staticMode || !finePointer || width < 768) return
             docked = true
             flying = true
+            flight = 'dock'
+            dockTargetDirty = true
             root.classList.add('glyph-flying')
             svg.classList.add('is-flying')
             updateHint()
-            dockScrollY = window.scrollY
-            svg.getAnimations().forEach(a => a.cancel())
+            dockScrollY = view.y
+            cancelFlight()
             svg.style.position = 'fixed'
             svg.style.top = `${-dockScrollY}px`
             svg.style.transform = transformString({ tx: 0, ty: 0, scale: 1 })
@@ -480,16 +430,34 @@ export const Hero: FC = (): ReactNode => {
             }, SPINUP_MS)
         }
 
+        const abortDock = () => {
+            window.clearTimeout(spinTimer)
+            cancelFlight()
+            docked = false
+            flying = false
+            flight = null
+            svg.style.position = ''
+            svg.style.top = ''
+            svg.style.transform = ''
+            svg.classList.remove('is-flying', 'is-docked')
+            root.classList.remove('glyph-flying', 'glyph-docked')
+            updateHint()
+            small.resting = false
+            ring.resting = false
+            pull(cx + 320 * unit, cy + 220 * unit)
+        }
+
         const undock = () => {
             if (!docked || flying) return
             window.clearTimeout(spinTimer)
             docked = false
             flying = true
+            flight = 'undock'
             root.classList.remove('glyph-docked')
             root.classList.add('glyph-flying')
             svg.classList.remove('is-docked')
             svg.classList.add('is-flying')
-            dockScrollY = window.scrollY
+            dockScrollY = view.y
             svg.style.top = `${-dockScrollY}px`
             const from = dockedTransform()
             const to: Transform = { tx: 0, ty: 0, scale: 1 }
@@ -499,7 +467,7 @@ export const Hero: FC = (): ReactNode => {
                 ty: from.ty + (to.ty - from.ty) * 0.3
             }
             pull(cx + 320 * unit, cy + 220 * unit)
-            svg.getAnimations().forEach(a => a.cancel())
+            cancelFlight()
             const anim = svg.animate([
                 { transform: transformString(from), offset: 0 },
                 { transform: transformString(mid), offset: 0.4 },
@@ -510,6 +478,26 @@ export const Hero: FC = (): ReactNode => {
                 svg.style.position = ''
                 svg.style.top = ''
             })
+        }
+
+        // Reverse an in-flight undock when the visitor scrolls back into dock range.
+        const settleDock = () => {
+            window.clearTimeout(spinTimer)
+            cancelFlight()
+            docked = true
+            flying = false
+            flight = null
+            dockScrollY = view.y
+            dockTransform = dockedTransform()
+            svg.style.position = 'fixed'
+            svg.style.top = `${-dockScrollY}px`
+            svg.style.transform = transformString(dockTransform)
+            svg.classList.remove('is-flying')
+            svg.classList.add('is-docked')
+            root.classList.remove('glyph-flying')
+            root.classList.add('glyph-docked')
+            updateHint()
+            pull(cx - 420 * unit, cy - 320 * unit)
         }
 
         // The name dissolves letter by letter, right to left, over the first stretch of scroll.
@@ -526,14 +514,14 @@ export const Hero: FC = (): ReactNode => {
         let lastY = -1
         const dissolve = () => {
             if (staticMode) return
-            const y = window.scrollY
-            if (y > window.innerHeight * 1.4 && lastY > window.innerHeight * 1.4) {
+            const y = view.y
+            if (y > view.height * 1.4 && lastY > view.height * 1.4) {
                 lastY = y
 
                 return
             }
             if (y > 0) ensureNameChars()
-            const distance = Math.min(window.innerWidth, window.innerHeight) * 0.7
+            const distance = Math.min(view.width, view.height) * 0.7
             const p = clamp01(y / distance)
             if (p !== lastP) {
                 lastP = p
@@ -550,9 +538,9 @@ export const Hero: FC = (): ReactNode => {
                 if (taglineRef.current) taglineRef.current.style.opacity = (1 - clamp01(p * 2)).toFixed(3)
             }
             // The portrait lags the page and leans in, so the hero feels deeper than one layer.
-            if (portrait && y !== lastY && (y < window.innerHeight * 1.3 || lastY < window.innerHeight * 1.3)) {
-                const q = clamp01(y / window.innerHeight)
-                const clampedY = Math.min(y, window.innerHeight * 1.3)
+            if (portrait && y !== lastY && (y < view.height * 1.3 || lastY < view.height * 1.3)) {
+                const q = clamp01(y / view.height)
+                const clampedY = Math.min(y, view.height * 1.3)
                 portrait.style.transform = `translate3d(0, ${(clampedY * 0.62).toFixed(1)}px, 0) scale(${(1 + q * 0.16).toFixed(4)})`
             }
             lastY = y
@@ -560,32 +548,72 @@ export const Hero: FC = (): ReactNode => {
 
         let wasScrolled = root.classList.contains('is-scrolled')
         checkScroll = () => {
-            const y = window.scrollY
+            const y = view.y
             const next = y > DOCK_AT
             if (next !== wasScrolled) {
                 wasScrolled = next
                 root.classList.toggle('is-scrolled', next)
             }
             if (staticMode) return
-            if (!docked && !flying && y > DOCK_AT) dock()
-            else if (docked && !flying && y < UNDOCK_AT) undock()
+            if (!finePointer || width < 768) {
+                if (docked || flying) abortDock()
+                return
+            }
+            if (y > DOCK_AT) {
+                if (flying && flight === 'undock') settleDock()
+                else if (!docked && !flying) dock()
+            } else if (y < UNDOCK_AT && docked) {
+                if (flying) abortDock()
+                else undock()
+            }
         }
 
         const scrollJob: FrameJob = {
+            read: () => {
+                view.y = window.scrollY
+                view.width = window.innerWidth
+                view.height = window.innerHeight
+                readDockTarget()
+            },
             write: () => {
                 dissolve()
                 checkScroll()
             }
         }
-        const onScroll = () => requestFrame(scrollJob)
+        const onScroll = () => {
+            cancelScroll?.()
+            cancelScroll = requestFrame(scrollJob)
+        }
+
+        const clickJob: FrameJob = {
+            read: () => {
+                if (!pendingClick) return
+                const rect = hero.getBoundingClientRect()
+                clickPoint = {
+                    x: pendingClick.x - rect.left - window.scrollX,
+                    y: pendingClick.y - rect.top - window.scrollY
+                }
+                pendingClick = null
+            },
+            write: () => {
+                if (!clickPoint) return
+                if (staticMode || docked || flying) {
+                    clickPoint = null
+                    return
+                }
+                clicked = true
+                updateHint()
+                pull(clickPoint.x, clickPoint.y)
+                clickPoint = null
+            }
+        }
 
         const onHeroClick = (event: MouseEvent) => {
             if (staticMode || docked || flying) return
             if ((event.target as HTMLElement).closest('a, button')) return
-            const rect = hero.getBoundingClientRect()
-            clicked = true
-            updateHint()
-            pull(event.clientX - rect.left, event.clientY - rect.top)
+            pendingClick = { x: event.pageX, y: event.pageY }
+            cancelClick?.()
+            cancelClick = requestFrame(clickJob)
         }
 
         // Once docked, gravity follows the visitor: every click tugs the header mark.
@@ -601,21 +629,14 @@ export const Hero: FC = (): ReactNode => {
             pull(cx + Math.cos(angle) * 300 * unit, cy + Math.sin(angle) * 300 * unit, 300 * unit)
         }
 
-        layout()
-        dissolve()
-        checkScroll()
-        if (!staticMode) {
-            const intro = (s: Satellite, offset: number, apo: number, peri: number) => {
-                s.resting = false
-                s.theta = s.homeA - offset
-                s.apo = apo
-                s.peri = peri
-                s.apoAng = s.theta
-            }
-            intro(small, 4.0, 1500 * unit, 500 * unit)
-            intro(ring, 4.6, 1650 * unit, 600 * unit)
-            wake()
+        const layoutJob: FrameJob = { read: readLayout, write: layout }
+        const scheduleLayout = () => {
+            cancelLayout?.()
+            cancelLayout = requestFrame(layoutJob)
         }
+        scheduleLayout()
+        onScroll()
+        if (!staticMode) wake()
         // The hint arms once the bodies have swung into view, not when they fully come to rest.
         const hintTimer = staticMode ? 0 : window.setTimeout(() => {
             introDone = true
@@ -634,7 +655,10 @@ export const Hero: FC = (): ReactNode => {
         offscreen.observe(hero)
 
         const observer = new ResizeObserver(() => {
-            layout()
+            layoutPending = true
+            dockTargetDirty = true
+            scheduleLayout()
+            onScroll()
             wake()
         })
         observer.observe(hero)
@@ -650,10 +674,21 @@ export const Hero: FC = (): ReactNode => {
             document.removeEventListener('click', onDocumentClick)
             window.removeEventListener('scroll', onScroll)
             window.removeEventListener('gravity:section', onSection)
+            cancelScroll?.()
+            cancelLayout?.()
+            cancelClick?.()
             window.clearTimeout(spinTimer)
             window.clearTimeout(hintTimer)
             stopLoop?.()
-            animation?.cancel()
+            stopLoop = null
+            cancelFlight()
+            flight = null
+            pendingClick = null
+            clickPoint = null
+            svg.style.position = ''
+            svg.style.top = ''
+            svg.style.transform = ''
+            svg.classList.remove('is-flying', 'is-docked')
             nameChars.forEach(c => { c.style.opacity = '' })
             if (proofRef.current) proofRef.current.style.opacity = ''
             if (taglineRef.current) taglineRef.current.style.opacity = ''
@@ -670,7 +705,7 @@ export const Hero: FC = (): ReactNode => {
             ref={heroRef}
             className='relative flex min-h-[100svh] cursor-crosshair flex-col overflow-hidden bg-[radial-gradient(ellipse_70%_60%_at_45%_42%,var(--ink-line)_0%,var(--ink)_68%)]'
         >
-            <DepthPortrait className='hero-portrait pointer-events-none absolute right-[-12%] top-[4.5rem] z-0 h-[54svh] grayscale contrast-[1.08] [mask-image:linear-gradient(to_bottom,#000_55%,transparent_94%)] md:bottom-[4.25rem] md:left-[24%] md:right-auto md:top-auto md:h-[86svh]' />
+            <HoverPortrait className='hero-portrait absolute right-[-12%] top-[4.5rem] z-0 h-[54svh] [mask-image:linear-gradient(to_bottom,#000_55%,transparent_94%)] md:bottom-[4.25rem] md:left-[24%] md:right-auto md:top-auto md:h-[86svh]' />
 
             <svg ref={svgRef} aria-hidden className='hero-glyph pointer-events-none absolute left-0 top-0 z-10 overflow-visible'>
                 {[0, 1].map(index => (
@@ -693,6 +728,7 @@ export const Hero: FC = (): ReactNode => {
 
             <p
                 ref={taglineRef}
+                style={{ left: 'calc(58.5% + min(5.3375%, 9.489vh))', top: '42%' }}
                 className='pointer-events-none absolute z-10 hidden -translate-y-1/2 whitespace-nowrap text-statement font-semibold text-ember md:block'
             >
                 backend · systems · open source
@@ -704,8 +740,8 @@ export const Hero: FC = (): ReactNode => {
                     <span ref={nameRef} aria-hidden>Bennett Payoyo</span>
                 </h1>
                 <p className='text-body text-muted-ink'>
-                    <span className='sr-only'>{PROOF}</span>
-                    <span ref={proofRef} aria-hidden>{PROOF}</span>
+                    <span className='sr-only'>{proof}</span>
+                    <span ref={proofRef} aria-hidden>{proof}</span>
                 </p>
                 <div ref={heroFadeRef} className='hero-fade flex flex-col gap-4'>
                     <p className='flex items-center gap-2.5 text-small text-bone'>

@@ -78,10 +78,24 @@ export interface OpenSourceContribution {
     prs: OpenSourcePullRequest[]
 }
 
+// Merged upstream work as rendered: live GitHub data plus display-ready totals.
+export interface OpenSourceSnapshot {
+    contributions: OpenSourceContribution[]
+    prCount: number
+    repoCount: number
+    stars: string
+    period: string
+}
+
+export interface OpenSourceProps {
+    openSource: OpenSourceSnapshot
+}
+
 // One frame in the project orbit: a real screenshot tied to a project or merged PR.
 export interface OrbitCard {
     id: string
     src: string
+    thumbSrc: string
     width: number
     height: number
     ref: string
@@ -119,43 +133,31 @@ export type PortfolioItem = ProjectItem | AboutItem | ResumeItem | GitHubItem
 export interface GitHubRepoSummary {
     name: string
     url: string
-    homepage: string | null
     language: string | null
     description: string | null
-    stars: number
     pushedAt: string
 }
 
-export interface GitHubCommitSummary {
-    repo: string
-    sha: string
-    message: string
-    url: string
-    createdAt: string
-}
+// [count, level] keeps page props small; the level maps to a rendered dot tone.
+export type GitHubContributionDay = [count: number, level: number]
 
-export interface GitHubContributionDay {
-    date: string
-    count: number
-    level: number
+// startDate + startWeekday reconstruct every date and UTC weekday without repeating an ISO string per day.
+export interface GitHubContributionCalendar {
+    startDate: string
+    startWeekday: number
+    days: GitHubContributionDay[]
 }
 
 export interface GitHubSnapshot {
     login: string
-    name: string
-    avatarUrl: string
-    bio: string | null
-    followers: number
-    following: number
     publicRepos: number
-    totalStars?: number
-    totalContributions?: number
-    contributions?: GitHubContributionDay[]
+    totalContributions: number
+    contributions: GitHubContributionCalendar
     repos: GitHubRepoSummary[]
-    commits: GitHubCommitSummary[]
     fetchedAt: string
 }
 
 export interface HomeProps {
     github: GitHubSnapshot | null
+    openSource: OpenSourceSnapshot
 }

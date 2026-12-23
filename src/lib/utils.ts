@@ -1,8 +1,6 @@
-import type { ClassValue } from 'clsx'
+type ClassValue = string | false | null | undefined
 
-import { clsx } from 'clsx'
-import { twMerge } from 'tailwind-merge'
+export const cn = (...inputs: ClassValue[]): string => inputs.filter(Boolean).join(' ')
 
-export function cn(...inputs: ClassValue[]) {
-    return twMerge(clsx(inputs))
-}
+export const joinNames = (names: string[]): string =>
+    names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`

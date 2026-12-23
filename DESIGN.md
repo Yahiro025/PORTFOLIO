@@ -224,7 +224,7 @@ Flat everywhere outside one bounded exception. Depth normally comes from tone ch
 
 ## Shapes
 
-Everything else is either a full circle or a full pill. Buttons, chips, nav links, the toggle, contribution-graph cells, bullets, and the pointer lens are all `rounded.full`. Screenshots and posters use `rounded.image` (14px). The orbit sequence's cards and focus overlay are the only components with their own radii (`rounded.orbit-card`, 6px, and 14px on focus — see Elevation & Depth). Ornament is limited to the disc, ring (a thick border on a circle, roughly 30% of its diameter), and dot, plus thin concentric orbit strokes, now choreographed into a full Kepler orbit, a plexus of connecting lines, and parabolic travel paths (the header dock flight, the constellation guest flight, the finale orb).
+The contribution graph uses square cells. Buttons, chips, nav links, the toggle, bullets, and the pointer lens are all `rounded.full`. Screenshots and posters use `rounded.image` (14px). The orbit sequence's cards and focus overlay are the only components with their own radii (`rounded.orbit-card`, 6px, and 14px on focus — see Elevation & Depth). Ornament is limited to the disc, ring (a thick border on a circle, roughly 30% of its diameter), and dot, plus thin concentric orbit strokes, now choreographed into a full Kepler orbit, a plexus of connecting lines, and parabolic travel paths (the header dock flight, the constellation guest flight, the finale orb).
 
 ## Components
 

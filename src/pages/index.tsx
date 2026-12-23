@@ -15,21 +15,31 @@ import { SiteHeader } from '@/components/landing/site-header'
 import { Story } from '@/components/landing/story'
 import { WorkIndex } from '@/components/landing/work-index'
 import { loadGitHubSnapshot } from '@/lib/github'
-import { PROFILE_IMAGE } from '@/constants/folio'
+import { loadOpenSource } from '@/lib/open-source'
+import { openSource as curatedOpenSource, PORTRAIT } from '@/constants/folio'
 
-const Home: FC<HomeProps> = ({ github }): ReactNode => (
+const Home: FC<HomeProps> = ({ github, openSource }): ReactNode => (
     <>
-        <Seo />
+        <Seo description={`Bennett Payoyo, Computer Science student at PUP Manila with ${openSource.prCount} pull requests merged across ${openSource.repoCount} open-source repositories (${openSource.stars} combined stars). Backend, systems, and full-stack builds. Open to internships and freelance work.`} />
 
         <Head>
             <link
                 rel='preload'
                 as='image'
-                href={PROFILE_IMAGE.src}
+                href={PORTRAIT.cartoon.src}
                 type='image/webp'
                 fetchPriority='high'
-                imageSrcSet={PROFILE_IMAGE.srcSet}
-                imageSizes={PROFILE_IMAGE.sizes}
+                imageSrcSet={PORTRAIT.cartoon.srcSet}
+                imageSizes={PORTRAIT.sizes}
+                media='(pointer:fine)'
+            />
+            <link
+                rel='preload'
+                as='image'
+                href={PORTRAIT.cartoon.src}
+                type='image/webp'
+                fetchPriority='high'
+                media='(pointer:coarse)'
             />
         </Head>
 
@@ -37,9 +47,9 @@ const Home: FC<HomeProps> = ({ github }): ReactNode => (
         <SiteHeader />
 
         <main id='main'>
-            <Hero />
-            <Sequence />
-            <Constellation />
+            <Hero openSource={openSource} />
+            <Sequence openSource={openSource} />
+            <Constellation openSource={openSource} />
             <WorkIndex />
             {github && <Activity github={github} />}
             <Story />
@@ -51,17 +61,23 @@ const Home: FC<HomeProps> = ({ github }): ReactNode => (
 )
 
 export const getStaticProps: GetStaticProps<HomeProps> = async () => {
-    const github = await loadGitHubSnapshot()
+    const [github, openSource] = await Promise.all([loadGitHubSnapshot(), loadOpenSource(curatedOpenSource)])
 
     // Throwing keeps the last successful page instead of publishing an empty snapshot.
     if (!github) {
         throw new Error('Unable to load the GitHub snapshot for the homepage')
     }
+    if (!openSource) {
+        throw new Error('Unable to load the merged pull requests for the homepage')
+    }
 
     return {
         props: {
-            github
-        }
+            github,
+            openSource
+        },
+        // Hourly self-refresh; a failed fetch throws above and keeps the last good page.
+        revalidate: 3600
     }
 }
 

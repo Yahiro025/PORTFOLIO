@@ -14,101 +14,15 @@ import {
 
 import { cn } from '@/lib/utils'
 import { addLoop, requestFrame } from '@/lib/frame'
+import { useManilaTime, useRangeObserver } from '@/lib/hooks'
 import { clamp01, isLowPowerDevice, prefersReducedMotion } from '@/lib/motion'
+import { horizonArcRadius, orbPath, ORB_PATH } from '@/lib/physics'
 import { CONTACT } from '@/constants/folio'
 
 // Orb flight, in viewport heights relative to the ring's centre.
 const FLIGHT_MS = 1500
-const START_Y = 0.55
-const APEX_Y = 0.28
-const APEX_AT = 0.62
 const R_SMALL = 0.02
 const R_LARGE = 0.125
-
-const orbPath = (g: number) => {
-    if (g <= APEX_AT) {
-        const a = g / APEX_AT
-
-        return START_Y - (START_Y + APEX_Y) * (1 - Math.pow(1 - a, 2))
-    }
-    const b = (g - APEX_AT) / (1 - APEX_AT)
-
-    return -APEX_Y * (1 - (b < 0.5 ? 2 * b * b : 1 - Math.pow(-2 * b + 2, 2) / 2))
-}
-
-interface ManilaClock {
-    date: string
-    label: string
-    offset: string
-    dateTime: string
-    year: string
-}
-
-const useManilaTime = () => {
-    const [time, setTime] = useState<ManilaClock | null>(null)
-
-    useEffect(() => {
-        const clock = new Intl.DateTimeFormat('en-GB', {
-            hour: '2-digit',
-            minute: '2-digit',
-            timeZone: CONTACT.timeZone,
-            timeZoneName: 'shortOffset'
-        })
-        const displayDate = new Intl.DateTimeFormat('en-GB', {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-            timeZone: CONTACT.timeZone
-        })
-        const numericDate = new Intl.DateTimeFormat('en-GB', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            timeZone: CONTACT.timeZone
-        })
-        const read = (): ManilaClock => {
-            const now = new Date()
-            const parts = clock.formatToParts(now)
-            const hour = parts.find(part => part.type === 'hour')?.value ?? '00'
-            const minute = parts.find(part => part.type === 'minute')?.value ?? '00'
-            const offset = parts.find(part => part.type === 'timeZoneName')?.value ?? ''
-            const dateParts = numericDate.formatToParts(now)
-            const day = dateParts.find(part => part.type === 'day')?.value ?? '01'
-            const month = dateParts.find(part => part.type === 'month')?.value ?? '01'
-            const year = dateParts.find(part => part.type === 'year')?.value ?? '2026'
-
-            return {
-                date: displayDate.format(now),
-                label: `${hour}:${minute}`,
-                offset,
-                dateTime: `${year}-${month}-${day}T${hour}:${minute}`,
-                year
-            }
-        }
-        const update = () => setTime(read())
-        const now = new Date()
-        const msToNextMinute = (60 - now.getSeconds()) * 1000 - now.getMilliseconds()
-        let timer: number | undefined
-
-        update()
-        const align = window.setTimeout(() => {
-            update()
-            timer = window.setInterval(update, 60_000)
-        }, msToNextMinute)
-        const onVisibility = () => {
-            if (!document.hidden) update()
-        }
-        document.addEventListener('visibilitychange', onVisibility)
-
-        return () => {
-            window.clearTimeout(align)
-            if (timer) window.clearInterval(timer)
-            document.removeEventListener('visibilitychange', onVisibility)
-        }
-    }, [])
-
-    return time
-}
 
 export const Finale: FC = (): ReactNode => {
     const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle')
@@ -117,6 +31,21 @@ export const Finale: FC = (): ReactNode => {
     const groundRef = useRef<HTMLDivElement>(null)
     const ringRef = useRef<HTMLDivElement>(null)
     const orbRef = useRef<HTMLAnchorElement>(null)
+    const jobRef = useRef<FrameJob>({})
+    const copyTimer = useRef<number | null>(null)
+    const mounted = useRef(true)
+
+    useRangeObserver(wrapRef, { read: () => jobRef.current.read?.(), write: () => jobRef.current.write?.() }, '100% 0px')
+
+    useEffect(() => {
+        mounted.current = true
+
+        return () => {
+            mounted.current = false
+            if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
+            copyTimer.current = null
+        }
+    }, [])
 
     useEffect(() => {
         const wrap = wrapRef.current
@@ -126,15 +55,17 @@ export const Finale: FC = (): ReactNode => {
         if (!wrap || !ground || !ring || !orb) return
         const reduced = prefersReducedMotion()
         const staticMode = reduced || isLowPowerDevice()
+        let vw = window.innerWidth
+        let vh = window.innerHeight
         let flightStart = 0
         let stopFlight: (() => void) | null = null
 
-        const setOrb = (g: number) => {
-            const vh = window.innerHeight
+        const setOrb = (raw: number) => {
+            const g = clamp01(Number.isFinite(raw) ? raw : 0)
             const y = orbPath(g) * vh
             const scale = (R_SMALL + (R_LARGE - R_SMALL) * Math.pow(g, 1.6)) / R_LARGE
             orb.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`
-            orb.classList.toggle('is-front', g >= APEX_AT)
+            orb.classList.toggle('is-front', g >= ORB_PATH.apexAt)
             orb.classList.toggle('is-cta', g > 0.86)
         }
 
@@ -148,6 +79,9 @@ export const Finale: FC = (): ReactNode => {
         }
 
         const flightJob: FrameJob = {
+            read: () => {
+                vh = window.innerHeight
+            },
             write: () => {
                 const g = clamp01((performance.now() - flightStart) / FLIGHT_MS)
                 setOrb(g)
@@ -172,19 +106,17 @@ export const Finale: FC = (): ReactNode => {
 
         // The horizon bulges as the section arrives: a circular arc across the full width.
         let rect: DOMRect | null = null
-        let inRange = false
-        let needsLeaveSync = false
         let lastClip = ''
         let lastRingOpacity = ''
         let lastRingTransform = ''
 
-        const applyProgress = (e: number) => {
-            const vw = window.innerWidth
+        const applyProgress = (raw: number) => {
+            const e = clamp01(Number.isFinite(raw) ? raw : 0)
             const depth = e * vw * 0.134
             let nextClip = 'none'
             if (depth >= 0.5) {
-                const radius = (vw * vw / 4 + depth * depth) / (2 * depth)
-                nextClip = `circle(${radius.toFixed(1)}px at 50% ${radius.toFixed(1)}px)`
+                const radius = horizonArcRadius(depth, vw)
+                if (radius > 0) nextClip = `circle(${radius.toFixed(1)}px at 50% ${radius.toFixed(1)}px)`
             }
             if (nextClip !== lastClip) {
                 lastClip = nextClip
@@ -209,59 +141,53 @@ export const Finale: FC = (): ReactNode => {
 
         const job: FrameJob = {
             read: () => {
-                if (!inRange) return
                 rect = wrap.getBoundingClientRect()
+                vw = window.innerWidth
+                vh = window.innerHeight
             },
             write: () => {
-                if (!inRange) {
-                    if (!needsLeaveSync) return
-                    needsLeaveSync = false
-                    applyProgress(0)
-
-                    return
-                }
-                needsLeaveSync = false
                 if (!rect) return
-                const vh = window.innerHeight
-                const t = clamp01((vh * 1.1 - rect.top) / (vh * 0.9))
+                const span = vh * 0.9
+                const t = span > 0 ? clamp01((vh * 1.1 - rect.top) / span) : 0
                 const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
                 applyProgress(e)
             }
         }
-        const onScroll = () => {
-            if (!inRange && !needsLeaveSync) return
-            requestFrame(job)
-        }
-        const onResize = () => onScroll()
+        jobRef.current = job
 
-        const observer = new IntersectionObserver(([entry]) => {
-            const nextInRange = entry.isIntersecting
-            if (inRange && !nextInRange) needsLeaveSync = true
-            inRange = nextInRange
-            onScroll()
-        }, { rootMargin: '100% 0px' })
-        observer.observe(wrap)
+        let frameCancel: (() => void) | null = null
+        const resizeObserver = new ResizeObserver(() => {
+            frameCancel?.()
+            frameCancel = requestFrame(job)
+        })
+        resizeObserver.observe(document.documentElement)
 
         setOrb(0)
-        window.addEventListener('scroll', onScroll, { passive: true })
-        window.addEventListener('resize', onResize)
 
         return () => {
-            observer.disconnect()
-            window.removeEventListener('scroll', onScroll)
-            window.removeEventListener('resize', onResize)
+            resizeObserver.disconnect()
+            frameCancel?.()
+            jobRef.current = {}
             stopFlight?.()
         }
     }, [])
 
     const copyEmail = async () => {
+        if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
+        copyTimer.current = null
         try {
             await navigator.clipboard.writeText(CONTACT.email)
+            if (!mounted.current) return
             setCopy('done')
         } catch {
+            if (!mounted.current) return
             setCopy('failed')
         }
-        window.setTimeout(() => setCopy('idle'), 2200)
+        if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
+        copyTimer.current = window.setTimeout(() => {
+            copyTimer.current = null
+            setCopy('idle')
+        }, 2200)
     }
 
     return (
@@ -363,7 +289,11 @@ export const SiteFooter: FC = (): ReactNode => {
                 setState(next)
             }
         }
-        const onScroll = () => requestFrame(job)
+        let frameCancel: (() => void) | null = null
+        const onScroll = () => {
+            frameCancel?.()
+            frameCancel = requestFrame(job)
+        }
         const measureDoc = () => {
             docHeight = document.documentElement.scrollHeight
             onScroll()
@@ -378,6 +308,7 @@ export const SiteFooter: FC = (): ReactNode => {
 
         return () => {
             resizeObserver.disconnect()
+            frameCancel?.()
             window.removeEventListener('scroll', onScroll)
             window.removeEventListener('resize', measureDoc)
         }

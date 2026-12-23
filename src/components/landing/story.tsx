@@ -4,7 +4,9 @@ import type { FrameJob } from '@/lib/frame'
 import { Fragment, useEffect, useRef } from 'react'
 
 import { requestFrame } from '@/lib/frame'
+import { useRangeObserver } from '@/lib/hooks'
 import { isLowPowerDevice, prefersReducedMotion, splitChars } from '@/lib/motion'
+import { computeWindowDiff } from '@/lib/physics'
 import { TOOLBOX } from '@/constants/folio'
 
 interface Chapter {
@@ -41,6 +43,13 @@ const WINDOW = 14
 export const Story: FC = (): ReactNode => {
     const sectionRef = useRef<HTMLElement>(null)
     const inviteRef = useRef<HTMLParagraphElement>(null)
+    const waveJob = useRef<FrameJob>({})
+    const splitJob = useRef<FrameJob>({})
+    const inviteJob = useRef<FrameJob>({})
+
+    useRangeObserver(sectionRef, { read: () => waveJob.current.read?.(), write: () => waveJob.current.write?.() }, '80% 0px')
+    useRangeObserver(sectionRef, { write: () => splitJob.current.write?.() }, '600px 0px')
+    useRangeObserver(inviteRef, { write: () => inviteJob.current.write?.() }, '0px 0px -20% 0px')
 
     // Each chapter's text holds still while a short accent wave reads through it.
     useEffect(() => {
@@ -61,31 +70,18 @@ export const Story: FC = (): ReactNode => {
             hi: -1
         }))
 
-        const setWindow = (post: typeof posts[number], lo: number, hi: number) => {
-            lo = Math.max(0, lo)
-            hi = Math.min(post.chars.length - 1, hi)
-            if (lo > hi) {
-                lo = 0
-                hi = -1
-            }
-            if (lo === post.lo && hi === post.hi) return
-            for (let i = post.lo; i <= post.hi; i++) if (i < lo || i > hi) post.chars[i].classList.remove('is-hot')
-            for (let i = lo; i <= hi; i++) if (i < post.lo || i > post.hi) post.chars[i].classList.add('is-hot')
-            post.lo = lo
-            post.hi = hi
-        }
-
-        // Sticky offsets and hold heights only change on resize or text split, so they are measured outside scroll frames.
+        let vw = window.innerWidth
+        let vh = window.innerHeight
         let holdTops: number[] = []
         let holdHeights: number[] = []
+        let measurePending = false
+        // Sticky offsets and hold heights only change on resize, so they are measured outside scroll frames.
         const measure = () => {
             holdTops = posts.map(post => post.hold ? parseFloat(getComputedStyle(post.hold).top) || 0 : 0)
             holdHeights = posts.map(post => post.hold?.offsetHeight ?? 0)
         }
         measure()
-        let inRange = false
-        let needsLeaveSync = false
-        let leaveAbove = false
+
         let lastCurrent = -1
         let rects: DOMRect[] = []
 
@@ -95,21 +91,17 @@ export const Story: FC = (): ReactNode => {
             keys.forEach((key, index) => key.classList.toggle('is-current', index === current))
         }
 
-        const update = () => {
-            const stacked = window.innerWidth <= 720
-            if (!inRange) {
-                if (!needsLeaveSync) return
-                needsLeaveSync = false
-                posts.forEach(post => {
-                    setWindow(post, 0, -1)
-                    post.underline?.classList.toggle('is-drawn', leaveAbove && (stacked || !post.hold || staticMode || post.underAt >= 0))
-                })
-                setCurrent(leaveAbove ? posts.length - 1 : -1)
+        const setWindow = (post: typeof posts[number], lo: number, hi: number) => {
+            if (lo === post.lo && hi === post.hi) return
+            const { add, remove } = computeWindowDiff(post.lo, post.hi, lo, hi, post.chars.length)
+            for (const index of remove) post.chars[index].classList.remove('is-hot')
+            for (const index of add) post.chars[index].classList.add('is-hot')
+            post.lo = lo
+            post.hi = hi
+        }
 
-                return
-            }
-            needsLeaveSync = false
-            const vh = window.innerHeight
+        const update = () => {
+            const stacked = vw <= 720
             let current = -1
 
             posts.forEach((post, index) => {
@@ -131,78 +123,66 @@ export const Story: FC = (): ReactNode => {
             })
             setCurrent(current)
         }
-        const job: FrameJob = {
+
+        const wave: FrameJob = {
             read: () => {
-                if (!inRange) return
+                vw = window.innerWidth
+                vh = window.innerHeight
+                if (measurePending) {
+                    measure()
+                    measurePending = false
+                }
                 rects = posts.map(post => post.slot.getBoundingClientRect())
             },
             write: update
         }
-        const onScroll = () => {
-            if (!inRange && !needsLeaveSync) return
-            requestFrame(job)
-        }
-        const onResize = () => {
-            measure()
-            onScroll()
-        }
+        waveJob.current = wave
 
-        let splitDone = false
-        const ensureSplit = () => {
-            if (splitDone || staticMode) return
-            splitDone = true
-            posts.forEach(post => {
-                if (!post.text) return
-                post.chars = splitChars(post.text, 'z')
-                const firstUnder = post.underline?.querySelector<HTMLElement>('.z')
-                post.underAt = firstUnder ? post.chars.indexOf(firstUnder) : -1
-            })
-            measure()
-            onScroll()
+        let splitDone = staticMode
+        let frameCancel: (() => void) | null = null
+        const schedule = () => {
+            frameCancel?.()
+            frameCancel = requestFrame(wave)
         }
-
-        const splitObserver = !staticMode
-            ? new IntersectionObserver(([entry]) => {
-                if (!entry.isIntersecting) return
-                ensureSplit()
-                splitObserver?.disconnect()
-            }, { rootMargin: '600px 0px' })
-            : null
-        splitObserver?.observe(section)
-
-        const scrollObserver = new IntersectionObserver(([entry]) => {
-            const nextInRange = entry.isIntersecting
-            if (inRange && !nextInRange) {
-                needsLeaveSync = true
-                leaveAbove = entry.boundingClientRect.bottom < 0
+        const reflow: FrameJob = { write: schedule }
+        splitJob.current = {
+            write: () => {
+                if (splitDone) return
+                splitDone = true
+                posts.forEach(post => {
+                    if (!post.text) return
+                    post.chars = splitChars(post.text, 'z')
+                    for (const char of post.chars) char.classList.remove('is-hot')
+                    const firstUnder = post.underline?.querySelector<HTMLElement>('.z')
+                    post.underAt = firstUnder ? post.chars.indexOf(firstUnder) : -1
+                    post.lo = 0
+                    post.hi = -1
+                })
+                measurePending = true
+                frameCancel?.()
+                frameCancel = requestFrame(reflow)
             }
-            inRange = nextInRange
-            onScroll()
-        }, { rootMargin: '80% 0px' })
-        scrollObserver.observe(section)
+        }
+        inviteJob.current = {
+            write: () => {
+                if (inviteRef.current?.classList.contains('is-risen')) return
+                inviteRef.current?.classList.add('is-risen')
+            }
+        }
 
-        window.addEventListener('scroll', onScroll, { passive: true })
-        window.addEventListener('resize', onResize)
+        const resizeObserver = new ResizeObserver(() => {
+            measurePending = true
+            schedule()
+        })
+        resizeObserver.observe(section)
 
         return () => {
-            splitObserver?.disconnect()
-            scrollObserver.disconnect()
-            window.removeEventListener('scroll', onScroll)
-            window.removeEventListener('resize', onResize)
+            resizeObserver.disconnect()
+            frameCancel?.()
+            waveJob.current = {}
+            splitJob.current = {}
+            inviteJob.current = {}
         }
-    }, [])
-
-    useEffect(() => {
-        const invite = inviteRef.current
-        if (!invite) return
-        const observer = new IntersectionObserver(([entry]) => {
-            if (!entry.isIntersecting) return
-            invite.classList.add('is-risen')
-            observer.disconnect()
-        }, { rootMargin: '0px 0px -20% 0px' })
-        observer.observe(invite)
-
-        return () => observer.disconnect()
     }, [])
 
     const rows = CHAPTERS.length

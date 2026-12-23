@@ -30,11 +30,10 @@ If a user's request genuinely requires changing any of the protected entries, st
 
 - **Framework:** Next.js 16 (Pages Router)
 - **Runtime:** React 19
-- **Styling:** Tailwind CSS v4 + `tw-animate-css`
-- **UI primitives:** shadcn/ui (style: `base-nova`, base color: `neutral`)
+- **Styling:** Tailwind CSS v4
 - **Icons:** lucide-react
-- **Animation:** GSAP (`gsap`) — timelines, shared-element FLIP, and wheel/scroll-driven motion. Prefer it over adding other animation libraries.
-- **Class utilities:** `clsx` + `tailwind-merge` (combined as `cn()` in `@/lib/utils`)
+- **Animation:** Lenis (`lenis`) for smooth scrolling; Web Animations API for motion.
+- **Class utilities:** `cn()` in `@/lib/utils` (no external dependencies)
 - **Language:** TypeScript
 
 ---
@@ -45,8 +44,7 @@ If a user's request genuinely requires changing any of the protected entries, st
 src/
 ├── pages/          Next.js pages (_app, _document, index, 404, 500, ...)
 ├── components/
-│   ├── ui/         shadcn-generated components
-│   ├── generals/   shared layout/utility components
+│   ├── generals/   shared utility components
 │   └── landing/    page-specific composition components
 ├── lib/            small utilities (utils.ts holds the `cn` helper)
 ├── constants/      static configuration
@@ -68,11 +66,7 @@ public/             static assets
     import { Fragment, useState } from 'react'
     import { cn } from '@/lib/utils'
 
-    import {
-        Container,
-        Layout,
-        Seo
-    } from '@/components/generals'
+    import { Seo } from '@/components/generals/seo'
     ```
 
 - **Order:**
@@ -100,19 +94,11 @@ Use consistent sizes across a page — typically `size-4` (16px), `size-5` (20px
 
 ## Components
 
-### shadcn primitives
+### shadcn
 
-This project is configured to use shadcn for UI primitives (buttons, inputs, dialogs, etc). Add them with:
+No shadcn UI primitives are retained. The configuration lives in `components.json`, and the shadcn base CSS is inlined into `src/styles/globals.css`.
 
-```bash
-npx shadcn add <name>
-```
-
-The CLI installs the component into `src/components/ui/` based on the configuration in `components.json`. Aliases: `@/components`, `@/components/ui`, `@/lib/utils`, `@/hooks`.
-
-**Never run `shadcn init` or `shadcn create`** — the project is already initialized with its shadcn base CSS inlined into `src/styles/globals.css` (see the `/* ejected from shadcn@... */` block). Init would re-insert `@import "shadcn/tailwind.css"`, which does not resolve in this environment and breaks the build. Never add that import manually either.
-
-After generation, adjust formatting to match the rules above (4-space indent, single quotes, no semicolons).
+**Never run `shadcn init` or `shadcn create`** — the project is already initialized. Init would re-insert `@import "shadcn/tailwind.css"`, which does not resolve in this environment and breaks the build. Never add that import manually either.
 
 ### Custom components
 
@@ -135,14 +121,13 @@ After generation, adjust formatting to match the rules above (4-space indent, si
 These ship with the boilerplate — reuse them rather than reimplementing:
 
 - `@/components/generals/seo` — `<Seo>` component for page `<title>`, meta description, and Open Graph tags. Use it on every page.
-- `@/components/generals/layout` — page layout wrapper.
 
 ---
 
 ## Styling
 
 - Tailwind utilities for everything.
-- Custom CSS only in `src/styles/globals.css` and only when utilities can't express it. Append to the file — never rewrite it from scratch, and never remove the inlined `/* ejected from shadcn@... */` block or add an `@import "shadcn/tailwind.css"` line.
+- Custom CSS only in `src/styles/globals.css` and only when utilities can't express it. Append to the file instead of rewriting it. Never add an `@import "shadcn/tailwind.css"` line; unused ejected shadcn tokens may be pruned.
 - shadcn theme tokens are defined as CSS variables in `globals.css` — reference them via Tailwind (`bg-background`, `text-foreground`, etc.) rather than hex/HSL literals.
 
 ---

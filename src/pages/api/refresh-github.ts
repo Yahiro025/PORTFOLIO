@@ -5,7 +5,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 const sha256 = (value: string) => createHash('sha256').update(value).digest()
 
 // Equal-length digests keep the compare constant-time and hide the secret's length.
-const isAuthorized = (header: string | undefined, secret: string) =>
+export const isAuthorized = (header: string | undefined, secret: string) =>
     timingSafeEqual(sha256(header ?? ''), sha256(`Bearer ${secret}`))
 
 const handler = async (req: NextApiRequest, res: NextApiResponse): Promise<void> => {

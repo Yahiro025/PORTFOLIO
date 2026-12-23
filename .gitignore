@@ -29,3 +29,4 @@ docs/**
 
 PERFORMANCE_AUDIT.md
 PERFORMANCE_ISSUES.md
+.playwright-cli/
