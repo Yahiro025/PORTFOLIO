@@ -1,14 +1,14 @@
-# Checks that the homepage GitHub snapshot is fresh. The Vercel cron in vercel.json is the only
-# routine trigger; this job verifies it and repairs a stale page.
+# Keeps the homepage GitHub snapshot fresh. The page revalidates itself hourly when visited (ISR), and
+# this job refreshes it once a day in case nobody did.
 #
-# Scheduled run: fresh -> pass. Stale -> refresh -> the job FAILS either way, so GitHub emails the
-# owner that the Vercel cron did not do its job (the error says whether the repair worked).
+# Scheduled run: fresh -> pass. Stale -> refresh -> pass if fetchedAt moved, FAIL if the refresh did not
+# work, so GitHub only emails the owner about a real problem.
 # Manual run with force_refresh: refresh -> pass only if fetchedAt became strictly newer.
 name: GitHub snapshot monitor
 
 on:
     schedule:
-        # 19:17 UTC: after the Vercel cron window (17:00-17:59 UTC), off the busy top of the hour.
+        # Off the busy top of the hour. GitHub may start scheduled runs several hours late.
         - cron: '17 19 * * *'
     workflow_dispatch:
         inputs:
@@ -94,10 +94,3 @@ jobs:
 
                   echo "Refreshed: fetchedAt=$after"
 
-                  if [ "${FORCE_REFRESH:-false}" = "true" ]; then
-                      echo "Forced refresh succeeded."
-                      exit 0
-                  fi
-
-                  echo "::error::The snapshot was stale (fetchedAt=${before:-unreadable}) and the monitor refreshed it. The page is fresh again, but the Vercel cron did not refresh it: check CRON_SECRET in Vercel and the cron log."
-                  exit 1
