@@ -30,10 +30,8 @@ const {
     hitTestCards,
     horizonArcRadius,
     initialFocusState,
-    initialPortraitState,
     orbPath,
     ORB_PATH,
-    portraitReducer,
     projectOrbitCard,
     satelliteEnvelope,
     stepCapture,
@@ -237,61 +235,6 @@ test('C4 focus sessions ignore stale finishes and always reopen with a new sessi
             assert.equal(current.session, opens, 'session is exactly the number of opens')
             if (current.phase === 'closed') assert.equal(current.index, null)
             if (current.index !== null) assert.equal(current.index, lastOpen)
-        }
-
-        return true
-    })
-})
-
-test('historical #12 portrait never latches on mouse click and loads only on intent', () => {
-    let state = portraitReducer(initialPortraitState, { type: 'pointerdown', pointerType: 'mouse' })
-    state = portraitReducer(state, { type: 'click' })
-    assert.deepEqual(state, { revealed: false, shouldLoadIllustration: false, pointerType: '' })
-
-    const keyboardClick = portraitReducer(
-        portraitReducer(initialPortraitState, { type: 'pointerdown', pointerType: 'mouse' }),
-        { type: 'click', keyboard: true }
-    )
-    assert.deepEqual(keyboardClick, { revealed: true, shouldLoadIllustration: true, pointerType: '' }, 'keyboard click toggles despite mouse pointerdown')
-
-    state = portraitReducer(state, { type: 'pointerdown', pointerType: 'touch' })
-    state = portraitReducer(state, { type: 'click' })
-    assert.equal(state.revealed, true)
-    assert.equal(state.shouldLoadIllustration, true)
-
-    state = portraitReducer(initialPortraitState, { type: 'click' })
-    assert.equal(state.revealed, true, 'keyboard click toggles without a pointerdown')
-    assert.equal(state.shouldLoadIllustration, true)
-
-    assert.equal(initialPortraitState.shouldLoadIllustration, false)
-    assert.equal(portraitReducer(initialPortraitState, { type: 'pointerenter' }).shouldLoadIllustration, true)
-    assert.equal(portraitReducer(initialPortraitState, { type: 'pointerenter' }).revealed, false)
-    assert.equal(portraitReducer(initialPortraitState, { type: 'focus' }).shouldLoadIllustration, true)
-    assert.equal(portraitReducer(initialPortraitState, { type: 'touchstart' }).shouldLoadIllustration, true)
-
-    const portraitEvent = record({
-        kind: oneOf('pointerdown', 'pointerenter', 'focus', 'touchstart', 'click'),
-        pointerType: oneOf('mouse', 'touch', 'pen', 'keyboard', ''),
-        keyboard: oneOf(true, false)
-    })
-    forAll(array(portraitEvent, 0, 50), events => {
-        let current = initialPortraitState
-        let pendingPointer = ''
-        for (const { kind, pointerType, keyboard } of events) {
-            const before = current
-            current = portraitReducer(current, kind === 'pointerdown'
-                ? { type: kind, pointerType }
-                : kind === 'click' ? { type: kind, keyboard } : { type: kind })
-            if (kind === 'pointerdown') {
-                pendingPointer = pointerType
-            } else if (kind === 'click') {
-                if (pendingPointer === 'mouse' && !keyboard) assert.equal(current.revealed, before.revealed, 'mouse click never toggles')
-                else assert.equal(current.revealed, !before.revealed, 'keyboard, touch, pen, and empty click toggle')
-                pendingPointer = ''
-            }
-            assert.equal(current.pointerType, pendingPointer, 'only pointerdown sets and click clears pointer type')
-            assert.ok(current.shouldLoadIllustration || !before.shouldLoadIllustration, 'illustration intent is monotone')
-            if (current.revealed) assert.equal(current.shouldLoadIllustration, true)
         }
 
         return true

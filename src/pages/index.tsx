@@ -26,17 +26,17 @@ const Home: FC<HomeProps> = ({ github, openSource }): ReactNode => (
             <link
                 rel='preload'
                 as='image'
-                href={PORTRAIT.real.src}
+                href={PORTRAIT.src}
                 type='image/webp'
                 fetchPriority='high'
-                imageSrcSet={PORTRAIT.real.srcSet}
+                imageSrcSet={PORTRAIT.srcSet}
                 imageSizes={PORTRAIT.sizes}
                 media='(pointer:fine)'
             />
             <link
                 rel='preload'
                 as='image'
-                href={PORTRAIT.real.src}
+                href={PORTRAIT.src}
                 type='image/webp'
                 fetchPriority='high'
                 media='(pointer:coarse)'

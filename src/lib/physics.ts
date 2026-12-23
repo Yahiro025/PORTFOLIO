@@ -1,6 +1,6 @@
 import { clamp01, normAngle, smoothstep } from './motion'
 
-// Pure kernel for the satellite, orbit, flood, focus, clock, capture, portrait, center, and story math.
+// Pure kernel for the satellite, orbit, flood, focus, clock, capture, center, and story math.
 // DOM and React stay in the components; everything here is deterministic and testable.
 // The kernel is imported directly by node --test, whose narrow resolve hook maps ./motion to ./motion.ts.
 
@@ -412,45 +412,6 @@ export const focusReducer = (state: FocusState, event: FocusEvent): FocusState =
             if (state.phase !== 'opening') return state
 
             return { session: state.session, index: null, phase: 'closed' }
-        default:
-            return state
-    }
-}
-
-export interface PortraitState {
-    revealed: boolean
-    shouldLoadIllustration: boolean
-    pointerType: string
-}
-
-export type PortraitEvent =
-    | { type: 'pointerdown'; pointerType: string }
-    | { type: 'pointerenter' }
-    | { type: 'focus' }
-    | { type: 'touchstart' }
-    | { type: 'click'; keyboard?: boolean }
-
-export const initialPortraitState: PortraitState = { revealed: false, shouldLoadIllustration: false, pointerType: '' }
-
-export const portraitReducer = (state: PortraitState, event: PortraitEvent): PortraitState => {
-    switch (event.type) {
-        case 'pointerdown': {
-            const pointerType = typeof event.pointerType === 'string' ? event.pointerType : ''
-
-            return state.pointerType === pointerType ? state : { ...state, pointerType }
-        }
-        case 'pointerenter':
-        case 'focus':
-        case 'touchstart':
-            return state.shouldLoadIllustration ? state : { ...state, shouldLoadIllustration: true }
-        case 'click': {
-            if (state.pointerType === 'mouse' && event.keyboard !== true) {
-                return { ...state, pointerType: '' }
-            }
-            const revealed = !state.revealed
-
-            return { revealed, shouldLoadIllustration: state.shouldLoadIllustration || revealed, pointerType: '' }
-        }
         default:
             return state
     }

@@ -36,7 +36,7 @@ Technical facts: Next.js Pages Router, `getStaticProps` home, path alias `@/` fo
 
 ## Brand Commitments
 
-Name Bennett Payoyo. GitHub `@Yahiro025`. LinkedIn `in/bennett-payoyo`. Email `bennettpayoyo3.14@gmail.com`. Hero portrait assets: real photo `/portrait-600.webp`, `/portrait.webp` (default) and cartoon `/cartoon-600.webp`, `/cartoon.webp` (revealed on hover or tap), face-aligned 3:4. Share image `/og.jpg`.
+Name Bennett Payoyo. GitHub `@Yahiro025`. LinkedIn `in/bennett-payoyo`. Email `bennettpayoyo3.14@gmail.com`. Hero portrait assets: real photo `/portrait-600.webp`, `/portrait.webp`, 3:4 cut-out. No cartoon portrait. Share image `/og.jpg`.
 
 Visual world (recorded in DESIGN.md): ink and bone grounds with one accent body that cycles on every click (ember, cobalt, mustard; ember is the resting default); disc, ring and dot geometry; full-bleed colour floods. The user pinned gravity-design.de as the reference grammar, including its interaction set: Kepler-orbit hero, cursor gravity, pinned manifesto-to-orbit sequence, big-bang constellation, reading wave, and horizon finale.
 
