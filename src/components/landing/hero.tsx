@@ -6,7 +6,7 @@ import type { OpenSourceProps } from '@/types'
 import { useEffect, useRef } from 'react'
 import { ArrowRight } from 'lucide-react'
 
-import { HoverPortrait } from '@/components/landing/hover-portrait'
+import { HeroPortrait } from '@/components/landing/hero-portrait'
 import { addLoop, requestFrame } from '@/lib/frame'
 import {
     clamp01,
@@ -705,7 +705,7 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             ref={heroRef}
             className='relative flex min-h-[100svh] cursor-crosshair flex-col overflow-hidden bg-[radial-gradient(ellipse_70%_60%_at_45%_42%,var(--ink-line)_0%,var(--ink)_68%)]'
         >
-            <HoverPortrait className='hero-portrait absolute right-[-12%] top-[4.5rem] z-0 h-[54svh] [mask-image:linear-gradient(to_bottom,#000_55%,transparent_94%)] md:bottom-[4.25rem] md:left-[24%] md:right-auto md:top-auto md:h-[86svh]' />
+            <HeroPortrait className='hero-portrait absolute right-[-12%] top-[4.5rem] z-0 h-[54svh] [mask-image:linear-gradient(to_bottom,#000_55%,transparent_94%)] md:bottom-[4.25rem] md:left-[24%] md:right-auto md:top-auto md:h-[86svh]' />
 
             <svg ref={svgRef} aria-hidden className='hero-glyph pointer-events-none absolute left-0 top-0 z-10 overflow-visible'>
                 {[0, 1].map(index => (
