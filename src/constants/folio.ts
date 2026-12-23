@@ -1,4 +1,5 @@
 import type {
+    FeaturedPullRequest,
     OpenSourceContribution,
     OrbitCard,
     ProjectItem
@@ -22,6 +23,16 @@ export const CONTACT = {
     location: 'Metro Manila, Philippines',
     timeZone: 'Asia/Manila'
 } as const
+
+// The six shown beside the orbit, picked for the engineering rather than the star count.
+export const FEATURED_PULL_REQUESTS: FeaturedPullRequest[] = [
+    { id: 'tabby', number: 11811 },
+    { id: 'chartjs', number: 12406 },
+    { id: 'prettier', number: 20015 },
+    { id: 'leaflet', number: 10386 },
+    { id: 'pnpm', number: 14878 },
+    { id: 'hono', number: 5423 }
+]
 
 // Display copy for known repositories and pull requests. The live list, dates, stars, and totals come from
 // GitHub (src/lib/open-source.ts), so a new merge appears without an entry here. Add one only to give it a
