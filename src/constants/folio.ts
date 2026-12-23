@@ -12,8 +12,8 @@ export const PORTRAIT = {
         srcSet: '/cartoon-600.webp 600w, /cartoon.webp 1080w'
     },
     real: {
-        src: '/real-600.webp',
-        srcSet: '/real-600.webp 600w, /real.webp 1080w'
+        src: '/portrait-600.webp',
+        srcSet: '/portrait-600.webp 600w, /portrait.webp 1080w'
     },
     sizes: '(max-width: 767px) 72vw, 65vh',
     width: 1080,

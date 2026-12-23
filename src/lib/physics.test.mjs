@@ -246,28 +246,28 @@ test('C4 focus sessions ignore stale finishes and always reopen with a new sessi
 test('historical #12 portrait never latches on mouse click and loads only on intent', () => {
     let state = portraitReducer(initialPortraitState, { type: 'pointerdown', pointerType: 'mouse' })
     state = portraitReducer(state, { type: 'click' })
-    assert.deepEqual(state, { revealed: false, shouldLoadReal: false, pointerType: '' })
+    assert.deepEqual(state, { revealed: false, shouldLoadIllustration: false, pointerType: '' })
 
     const keyboardClick = portraitReducer(
         portraitReducer(initialPortraitState, { type: 'pointerdown', pointerType: 'mouse' }),
         { type: 'click', keyboard: true }
     )
-    assert.deepEqual(keyboardClick, { revealed: true, shouldLoadReal: true, pointerType: '' }, 'keyboard click toggles despite mouse pointerdown')
+    assert.deepEqual(keyboardClick, { revealed: true, shouldLoadIllustration: true, pointerType: '' }, 'keyboard click toggles despite mouse pointerdown')
 
     state = portraitReducer(state, { type: 'pointerdown', pointerType: 'touch' })
     state = portraitReducer(state, { type: 'click' })
     assert.equal(state.revealed, true)
-    assert.equal(state.shouldLoadReal, true)
+    assert.equal(state.shouldLoadIllustration, true)
 
     state = portraitReducer(initialPortraitState, { type: 'click' })
     assert.equal(state.revealed, true, 'keyboard click toggles without a pointerdown')
-    assert.equal(state.shouldLoadReal, true)
+    assert.equal(state.shouldLoadIllustration, true)
 
-    assert.equal(initialPortraitState.shouldLoadReal, false)
-    assert.equal(portraitReducer(initialPortraitState, { type: 'pointerenter' }).shouldLoadReal, true)
+    assert.equal(initialPortraitState.shouldLoadIllustration, false)
+    assert.equal(portraitReducer(initialPortraitState, { type: 'pointerenter' }).shouldLoadIllustration, true)
     assert.equal(portraitReducer(initialPortraitState, { type: 'pointerenter' }).revealed, false)
-    assert.equal(portraitReducer(initialPortraitState, { type: 'focus' }).shouldLoadReal, true)
-    assert.equal(portraitReducer(initialPortraitState, { type: 'touchstart' }).shouldLoadReal, true)
+    assert.equal(portraitReducer(initialPortraitState, { type: 'focus' }).shouldLoadIllustration, true)
+    assert.equal(portraitReducer(initialPortraitState, { type: 'touchstart' }).shouldLoadIllustration, true)
 
     const portraitEvent = record({
         kind: oneOf('pointerdown', 'pointerenter', 'focus', 'touchstart', 'click'),
@@ -290,8 +290,8 @@ test('historical #12 portrait never latches on mouse click and loads only on int
                 pendingPointer = ''
             }
             assert.equal(current.pointerType, pendingPointer, 'only pointerdown sets and click clears pointer type')
-            assert.ok(current.shouldLoadReal || !before.shouldLoadReal, 'real image intent is monotone')
-            if (current.revealed) assert.equal(current.shouldLoadReal, true)
+            assert.ok(current.shouldLoadIllustration || !before.shouldLoadIllustration, 'illustration intent is monotone')
+            if (current.revealed) assert.equal(current.shouldLoadIllustration, true)
         }
 
         return true

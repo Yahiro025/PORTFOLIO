@@ -419,7 +419,7 @@ export const focusReducer = (state: FocusState, event: FocusEvent): FocusState =
 
 export interface PortraitState {
     revealed: boolean
-    shouldLoadReal: boolean
+    shouldLoadIllustration: boolean
     pointerType: string
 }
 
@@ -430,7 +430,7 @@ export type PortraitEvent =
     | { type: 'touchstart' }
     | { type: 'click'; keyboard?: boolean }
 
-export const initialPortraitState: PortraitState = { revealed: false, shouldLoadReal: false, pointerType: '' }
+export const initialPortraitState: PortraitState = { revealed: false, shouldLoadIllustration: false, pointerType: '' }
 
 export const portraitReducer = (state: PortraitState, event: PortraitEvent): PortraitState => {
     switch (event.type) {
@@ -442,14 +442,14 @@ export const portraitReducer = (state: PortraitState, event: PortraitEvent): Por
         case 'pointerenter':
         case 'focus':
         case 'touchstart':
-            return state.shouldLoadReal ? state : { ...state, shouldLoadReal: true }
+            return state.shouldLoadIllustration ? state : { ...state, shouldLoadIllustration: true }
         case 'click': {
             if (state.pointerType === 'mouse' && event.keyboard !== true) {
                 return { ...state, pointerType: '' }
             }
             const revealed = !state.revealed
 
-            return { revealed, shouldLoadReal: state.shouldLoadReal || revealed, pointerType: '' }
+            return { revealed, shouldLoadIllustration: state.shouldLoadIllustration || revealed, pointerType: '' }
         }
         default:
             return state
