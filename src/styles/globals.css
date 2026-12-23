@@ -320,9 +320,13 @@ html.js-motion .is-struck .mf-underline::after { transform: scaleX(1); }
 @keyframes cn-spin { to { transform: rotate(360deg); } }
 .cn-section { z-index: 1; }
 html.rich-motion .cn-section { margin-top: -100svh; }
-.cn-sticky { position: sticky; top: 0; height: 100svh; overflow: hidden; }
-.cn-flow { margin-top: -100svh; padding-top: 62svh; }
-.cn-flow .cn-panel { margin-top: 30svh; }
+.cn-section { --cn-h: max(100svh, 46rem); }
+/* A short dwell, so the big bang can settle before the page moves on. */
+html.rich-motion .cn-section::after { content: ''; display: block; height: 25svh; }
+.cn-sticky { position: sticky; top: 0; height: var(--cn-h); overflow: hidden; }
+.cn-flow { position: sticky; top: 0; height: var(--cn-h); margin-top: calc(var(--cn-h) * -1); }
+/* Orbits dissolve into the ground behind the list, so its text stays on plain bone. */
+.cn-veil { width: 48%; background: linear-gradient(to right, transparent, var(--bone) 12%); }
 .cn-anchor { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 .cn-field {
     --cn-d: min(112vh, 1080px, 68vw);
@@ -333,7 +337,8 @@ html.rich-motion .cn-section { margin-top: -100svh; }
     transition: scale 1.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.6s ease;
 }
 .cn-field.is-born { opacity: 1; scale: 1; }
-.cn-ring { fill: none; stroke: var(--ink); stroke-width: 1; opacity: 0.22; vector-effect: non-scaling-stroke; }
+.cn-ring { fill: none; stroke: var(--ink); stroke-width: 1; opacity: 0.22; vector-effect: non-scaling-stroke; transition: opacity 0.2s ease; }
+.cn-ring.is-active { opacity: 0.8; }
 .cn-track {
     position: absolute; left: 50%; top: 50%; width: 0; height: 0;
     transform-origin: 0 0;
@@ -360,7 +365,9 @@ html.rich-motion .cn-section { margin-top: -100svh; }
     width: calc(var(--s, 20) * 2 * var(--u)); height: calc(var(--s, 20) * 2 * var(--u));
     translate: -50% -50%; border-radius: 9999px;
     display: grid; place-items: center;
+    transition: scale 0.22s var(--ease-out);
 }
+.cn-body.is-active { scale: 1.2; }
 .cn-body.is-accent { background: var(--ember); color: var(--ink); }
 .cn-body.is-ink { background: var(--ink); color: var(--bone); }
 .cn-body.is-ring { background: var(--bone); border: max(1.5px, calc(2 * var(--u))) solid var(--ink); color: var(--ink); }
@@ -412,8 +419,40 @@ html.rich-motion .cn-section { margin-top: -100svh; }
 @media (max-width: 767px) {
     .cn-sticky { position: relative; height: 96vw; }
     .cn-field { --cn-d: 88vw; }
-    .cn-flow { margin-top: 0; padding-top: 2.5rem; }
-    .cn-flow .cn-panel { margin-top: 0; }
+    .cn-flow { position: relative; height: auto; margin-top: 0; padding-top: 2.5rem; }
+    .cn-veil { display: none; }
+}
+
+/* The short list: rows arrive with the big bang, and hovering one quiets the rest. */
+.cn-row { transition: opacity 0.3s var(--ease-out), translate 0.3s var(--ease-out); }
+.cn-row:nth-child(2) { transition-delay: 50ms; }
+.cn-row:nth-child(3) { transition-delay: 90ms; }
+.cn-row:nth-child(4) { transition-delay: 125ms; }
+.cn-row:nth-child(5) { transition-delay: 155ms; }
+.cn-row:nth-child(6) { transition-delay: 180ms; }
+html.rich-motion .cn-section:not(:has(.cn-field.is-born)) .cn-row { opacity: 0; translate: 0 10px; }
+.cn-row > a > span { transition: opacity 0.16s ease; }
+@media (hover: hover) and (pointer: fine) {
+    .cn-rows:has([data-active]) a:not([data-active]) > span { opacity: 0.45; }
+}
+
+/* Every merged pull request, in a sheet from the right. Leaves faster than it arrives. */
+.pr-sheet {
+    position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none;
+    margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden;
+    transition: display 0.22s allow-discrete, overlay 0.22s allow-discrete;
+}
+.pr-sheet-panel {
+    position: absolute; inset: 0 0 0 auto; width: min(40rem, 100%);
+    transform: translateX(100%); transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.pr-sheet-list { scrollbar-color: var(--bone-line) transparent; }
+.pr-sheet::backdrop { background: rgb(14 14 13 / 0.55); opacity: 0; transition: opacity 0.22s ease, display 0.22s allow-discrete, overlay 0.22s allow-discrete; }
+.pr-sheet[open] .pr-sheet-panel { transform: none; transition-duration: 0.38s; }
+.pr-sheet[open]::backdrop { opacity: 1; }
+@starting-style {
+    .pr-sheet[open] .pr-sheet-panel { transform: translateX(100%); }
+    .pr-sheet[open]::backdrop { opacity: 0; }
 }
 
 /* That's me: stacked sticky keys and a reading wave. */
@@ -515,7 +554,7 @@ html.rich-motion .cn-section { margin-top: -100svh; }
     .cn-center, .cn-center-inner, .cn-center a { transition: none; }
     .cn-track { transform: rotate(var(--a, 0deg)); }
     .cn-counter { transform: rotate(calc(var(--a, 0deg) * -1)); }
-    .cn-field { transition: none; }
+    .cn-field, .cn-row, .cn-body, .pr-sheet, .pr-sheet-panel { transition: none; }
     .rise,
     .mf-strike::after,
     .mf-underline::after,

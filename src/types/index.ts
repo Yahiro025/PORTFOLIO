@@ -78,6 +78,12 @@ export interface OpenSourceContribution {
     prs: OpenSourcePullRequest[]
 }
 
+// A pull request picked for the short list, by contribution id and number.
+export interface FeaturedPullRequest {
+    id: string
+    number: number
+}
+
 // Merged upstream work as rendered: live GitHub data plus display-ready totals.
 export interface OpenSourceSnapshot {
     contributions: OpenSourceContribution[]

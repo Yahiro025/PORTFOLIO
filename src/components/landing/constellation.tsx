@@ -3,15 +3,17 @@ import type { FrameJob } from '@/lib/frame'
 import type { OpenSourceProps } from '@/types'
 
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
 
-import { ArrowUpRight, BellRing } from 'lucide-react'
+import { ArrowRight, BellRing } from 'lucide-react'
 
-import { cn } from '@/lib/utils'
+import { cn, formatStars } from '@/lib/utils'
 import { addLoop, requestFrame } from '@/lib/frame'
 import { useRangeObserver } from '@/lib/hooks'
 import { finePointer, isLowPowerDevice, prefersReducedMotion, richMotion } from '@/lib/motion'
 import { centerReducer } from '@/lib/physics'
+import { pickFeatured } from '@/lib/featured'
+import { FEATURED_PULL_REQUESTS } from '@/constants/folio'
+import { PullRequestSheet } from '@/components/landing/pull-request-sheet'
 
 const mark = (d: string): FC<{ className?: string }> => ({ className }) => (
     <svg viewBox='0 0 24 24' fill='currentColor' aria-hidden className={className}>
@@ -45,7 +47,7 @@ interface OrbitPhase {
     phase: number
 }
 
-// The most-starred repositories fill these tracks in order; the inner four name their latest merged PR.
+// The featured pull requests fill these tracks in order, then the most-starred repository left; the inner four are named.
 const NODES: OrbitNode[] = [
     { radius: 130, duration: 12, restAngle: -42, size: 25, variant: 'accent', labelled: true },
     { radius: 195, duration: 21.6, restAngle: 28, size: 20, variant: 'ink', labelled: true, moon: 18 },
@@ -69,25 +71,23 @@ const MARKS = new Map<string, ComponentType<{ className?: string }>>([
 const RINGS = [130, 195, 285, 355, 425, 480, 540]
 // The most-starred projects named around the text orbit.
 const CASES_LIMIT = 18
-// Repositories listed before the panel is expanded; the data is sorted by stars.
-const PANEL_LIMIT = 16
 const LINK_REACH = 0.5
 const LINK_STRENGTH = 0.5
-
-const formatDate = (iso: string) =>
-    new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-
-const formatStars = (count: number) => count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count)
 
 const Dot: FC<{ dotRef?: Ref<HTMLSpanElement> }> = ({ dotRef }): ReactNode => (
     <span ref={dotRef} aria-hidden className='cn-dot ml-[0.06em] inline-block size-[0.3em] rounded-full bg-ember' />
 )
 
 export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
-    const { contributions, prCount, repoCount, stars, period } = openSource
+    const { contributions, prCount, stars } = openSource
+    const featured = pickFeatured(contributions, FEATURED_PULL_REQUESTS)
+    const featuredIds = new Set(featured.map(({ repo }) => repo.id))
+    const bodies = [
+        ...featured,
+        ...contributions.filter(repo => !featuredIds.has(repo.id)).map(repo => ({ repo, pr: repo.prs[0] }))
+    ].slice(0, NODES.length)
     const cases = contributions.slice(0, CASES_LIMIT).map(repo => `${repo.project} · `).join('')
-    const [activeId, setActiveId] = useState('prettier')
-    const [showAll, setShowAll] = useState(false)
+    const [activeId, setActiveId] = useState<string | null>(null)
     const [centerOpen, dispatchCenter] = useReducer(centerReducer, false)
     const sectionRef = useRef<HTMLElement>(null)
     const stickyRef = useRef<HTMLDivElement>(null)
@@ -96,7 +96,7 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
     const casesRef = useRef<HTMLCanvasElement>(null)
     const guestRef = useRef<HTMLDivElement>(null)
     const centerRef = useRef<HTMLDivElement>(null)
-    const moreRef = useRef<HTMLButtonElement>(null)
+    const sheetRef = useRef<HTMLDialogElement>(null)
     const titleRef = useRef<HTMLHeadingElement>(null)
     const titleDotRef = useRef<HTMLSpanElement>(null)
     const bornRef = useRef({ top: 0, rich: false, viewport: 0, born: false })
@@ -548,27 +548,17 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
         }
     }, [centerOpen])
 
-    // Collapsing removes a tall block above the button, so bring the button back into view.
-    const toggleAll = () => {
-        flushSync(() => setShowAll(!showAll))
-        if (showAll) moreRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' })
-    }
-
     return (
         <section ref={sectionRef} id='open-source' data-tone='bone' className='cn-section tone-bone relative'>
-            <svg aria-hidden className='hidden'>
-                <defs>
-                    <ArrowUpRight id='open-source-pr-arrow' />
-                </defs>
-            </svg>
-
             <div ref={stickyRef} className='cn-sticky'>
                 <canvas ref={plexusRef} aria-hidden className='cn-plexus pointer-events-none absolute inset-0 size-full' />
 
                 <div className='cn-anchor' aria-hidden>
                     <div ref={fieldRef} className='cn-field is-paused'>
                         <svg viewBox='-320 -320 640 640' className='absolute inset-0 size-full overflow-visible'>
-                            {RINGS.map(r => <circle key={r} className='cn-ring' r={r} />)}
+                            {RINGS.map((r, index) => (
+                                <circle key={r} className={cn('cn-ring', activeId !== null && bodies[index]?.repo.id === activeId && 'is-active')} r={r} />
+                            ))}
                         </svg>
 
                         <canvas ref={casesRef} aria-hidden className='cn-cases pointer-events-none absolute inset-0 size-full' />
@@ -579,8 +569,8 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                             </div>
                         </div>
 
-                        {NODES.slice(0, repoCount).map((node, index) => {
-                            const repo = contributions[index]
+                        {bodies.map(({ repo, pr }, index) => {
+                            const node = NODES[index]
                             const Icon = MARKS.get(repo.id)
 
                             return (
@@ -598,7 +588,12 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                                 >
                                     <div className='cn-offset'>
                                         <div className='cn-counter' style={{ ['--dur' as string]: `${node.duration}s` }}>
-                                            <div aria-hidden className={cn('cn-body', `is-${node.variant}`)}>
+                                            <div
+                                                aria-hidden
+                                                onPointerEnter={() => setActiveId(repo.id)}
+                                                onPointerLeave={() => setActiveId(null)}
+                                                className={cn('cn-body', `is-${node.variant}`, repo.id === activeId && 'is-active')}
+                                            >
                                                 {Icon
                                                     ? <Icon className='size-[48%] stroke-[1.8]' />
                                                     : (
@@ -607,7 +602,7 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                                                         </span>
                                                     )}
                                             </div>
-                                            {node.labelled && <span className='cn-label'>{repo.project.toLowerCase()} #{repo.prs[0].number}</span>}
+                                            {node.labelled && <span className='cn-label'>{repo.project.toLowerCase()} #{pr.number}</span>}
                                         </div>
                                         {node.moon && (
                                             <div
@@ -628,6 +623,8 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                         })}
                     </div>
                 </div>
+
+                <div aria-hidden className='cn-veil pointer-events-none absolute inset-y-0 right-0' />
 
                 <div
                     ref={centerRef}
@@ -664,81 +661,52 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                 </div>
             </div>
 
-            <div className='cn-flow relative z-20 grid gap-10 px-5 pb-[30svh] sm:px-10 md:grid-cols-12'>
-                <h2 ref={titleRef} className='cn-title display text-display font-bold md:col-span-6'>
+            <div className='cn-flow z-20 grid gap-10 px-5 pb-16 sm:px-10 md:grid-cols-12 md:gap-8 md:pb-10 md:pt-28'>
+                <h2 ref={titleRef} className='cn-title display text-display font-bold md:col-span-6 md:self-start'>
                     {prCount} merges<Dot dotRef={titleDotRef} />
                     <br />
-                    {stars} stars of pull<Dot />
+                    {stars} stars
+                    <br />
+                    of pull<Dot />
                 </h2>
 
-                <div className='cn-panel tone-ember rounded-[14px] p-6 sm:p-8 md:col-span-6 md:col-start-7 lg:col-span-5 lg:col-start-8'>
-                    <p className='text-body leading-relaxed'>
-                        {prCount} pull requests merged across {repoCount} open-source repositories with {stars} combined GitHub stars ({period}). Each one ships a targeted change verified through maintainer review.
-                    </p>
-                    <ul id='open-source-repos' className='mt-6 flex flex-col border-t border-ink/25'>
-                        {contributions.map((repo, index) => {
-                            const open = repo.id === activeId
-
-                            return (
-                                <li key={repo.id} hidden={!showAll && index >= PANEL_LIMIT} className='border-b border-ink/25'>
-                                    <button
-                                        type='button'
-                                        aria-expanded={open}
-                                        aria-controls={`pr-${repo.id}`}
-                                        onClick={() => setActiveId(current => current === repo.id ? '' : repo.id)}
-                                        className='flex w-full items-baseline gap-4 py-4 text-left'
-                                    >
-                                        <span className={cn('size-3 shrink-0 self-center rounded-full border-2 border-ink transition-colors duration-300', open && 'bg-ink')} />
-                                        <span className='text-title font-semibold tracking-[-0.02em]'>{repo.project}</span>
-                                        <span className='ml-auto font-mono text-data tabular text-muted-ember'>
-                                            {repo.prs.length > 1 ? `${repo.prs.length} PRs` : `#${repo.prs[0].number}`} · {formatStars(repo.stars)}
-                                        </span>
-                                    </button>
-                                    <div id={`pr-${repo.id}`} className='expand' data-open={open} inert={!open || undefined} aria-hidden={!open} role='region' aria-label={`${repo.project} pull requests`}>
-                                        <div>
-                                            <div className='flex flex-col gap-4 pb-6 pl-7'>
-                                                <p className='font-mono text-data text-muted-ember'>{repo.repo} · {repo.area}</p>
-                                                {repo.prs.map(pr => (
-                                                    <div key={pr.number} className='flex flex-col gap-3'>
-                                                        <a href={pr.url} target='_blank' rel='noreferrer' className='link-underline inline-flex items-center gap-1 text-body font-semibold leading-snug'>
-                                                            #{pr.number} · {pr.title} ({formatDate(pr.mergedAt)})
-                                                            <svg viewBox='0 0 24 24' className='size-4 shrink-0' aria-hidden>
-                                                                <use href='#open-source-pr-arrow' />
-                                                            </svg>
-                                                        </a>
-                                                        {pr.points && (
-                                                            <ul className='flex flex-col gap-2 text-body'>
-                                                                {pr.points.map(point => (
-                                                                    <li key={point} className='flex gap-3'>
-                                                                        <span aria-hidden className='mt-[0.6em] size-1.5 shrink-0 rounded-full bg-ink' />
-                                                                        {point}
-                                                                    </li>
-                                                                ))}
-                                                            </ul>
-                                                        )}
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </li>
-                            )
-                        })}
+                <div className='md:col-span-5 md:col-start-8 md:self-center'>
+                    <ul className='cn-rows border-t border-ink/20'>
+                        {featured.map(({ repo, pr }) => (
+                            <li key={repo.id} className='cn-row border-b border-ink/20'>
+                                <a
+                                    href={pr.url}
+                                    target='_blank'
+                                    rel='noreferrer'
+                                    onPointerEnter={() => setActiveId(repo.id)}
+                                    onPointerLeave={() => setActiveId(null)}
+                                    onFocus={() => setActiveId(repo.id)}
+                                    onBlur={() => setActiveId(null)}
+                                    data-active={repo.id === activeId || undefined}
+                                    className='block py-3.5'
+                                >
+                                    <span className='block text-balance text-lead font-semibold leading-snug tracking-[-0.01em]'>{pr.title}</span>
+                                    <span className='mt-1 flex items-baseline justify-between gap-4 text-small text-muted-bone'>
+                                        {repo.project}
+                                        <span className='font-mono text-data tabular'>#{pr.number} · {formatStars(repo.stars)} stars</span>
+                                    </span>
+                                </a>
+                            </li>
+                        ))}
                     </ul>
-                    {repoCount > PANEL_LIMIT && (
-                        <button
-                            ref={moreRef}
-                            type='button'
-                            aria-expanded={showAll}
-                            aria-controls='open-source-repos'
-                            onClick={toggleAll}
-                            className='link-underline mt-6 text-body font-semibold'
-                        >
-                            {showAll ? 'Show fewer' : `Show all ${repoCount} repositories`}
-                        </button>
-                    )}
+                    <button
+                        type='button'
+                        aria-haspopup='dialog'
+                        onClick={() => sheetRef.current?.showModal()}
+                        className='mt-6 inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 text-small font-semibold text-bone transition-transform duration-150 ease-out active:scale-[0.97]'
+                    >
+                        All {prCount} pull requests
+                        <ArrowRight className='size-4' aria-hidden />
+                    </button>
                 </div>
             </div>
+
+            <PullRequestSheet dialogRef={sheetRef} contributions={contributions} prCount={prCount} />
         </section>
     )
 }

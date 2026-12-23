@@ -718,7 +718,8 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                 lastStageOp = stageOpacity
                 stage.style.opacity = stageOpacity
             }
-            const stageVis = col >= 1 ? 'hidden' : ''
+            // Subpixel scroll can stop just short of 1; an all but invisible stage must not swallow clicks.
+            const stageVis = Number(stageOpacity) < 0.02 ? 'hidden' : ''
             if (stageVis !== lastStageVis) {
                 lastStageVis = stageVis
                 stage.style.visibility = stageVis

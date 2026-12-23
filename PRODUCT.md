@@ -24,7 +24,7 @@ Bennett works AI-assisted and verifies with tests, maintainer review, and real d
 
 ## Operating Context
 
-Single scrolling landing page, sections in order: Hero (portrait, glyph, name, proof line, availability), Manifest (ember flood), Open source (drag-to-orbit gravity well plus PR accordion), Work (eclipse reveal plus expandable project index), About (bio, timeline, awards, toolbox), Activity (GitHub snapshot, contribution dots, recent repos), Contact (ember flood, email, LinkedIn, GitHub, resume).
+Single scrolling landing page, sections in order: Hero (portrait, glyph, name, proof line, availability), Manifest (ember flood), Open source (one screen: PR orbit, six chosen PRs, and a side sheet with every merged PR), Work (eclipse reveal plus expandable project index), About (bio, timeline, awards, toolbox), Activity (GitHub snapshot, contribution dots, recent repos), Contact (ember flood, email, LinkedIn, GitHub, resume).
 
 The GitHub section renders a statically generated snapshot; a failed fetch keeps the last successful page instead of publishing empty. Resume is a static PDF at `/resume.pdf`.
 
