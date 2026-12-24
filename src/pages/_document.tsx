@@ -21,8 +21,9 @@ const Document: FC = (): ReactNode => {
     return (
         <Html lang='en'>
             <Head>
-                <link rel='icon' type='image/png' href='/favicon.png' />
-                <link rel='apple-touch-icon' href='/favicon.png' />
+                <link rel='icon' href='/favicon.ico?v=2' sizes='32x32' />
+                <link rel='icon' type='image/svg+xml' href='/icon.svg' />
+                <link rel='apple-touch-icon' href='/apple-touch-icon.png' />
                 <meta name='theme-color' content='#0e0e0d' />
             </Head>
 
