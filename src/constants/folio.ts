@@ -612,7 +612,7 @@ export const projects: ProjectItem[] = [
         summary: 'A searchable dictionary and learning app for the Bikol language, bringing together Mintz’s Bikol Dictionary, Wiktionary, LearnBikol, and community submissions, with flashcards, verb conjugations, and substitution drills.',
         sourceUrl: 'https://github.com/Yahiro025/bicol-app',
         liveUrl: 'https://bicol-app.vercel.app/',
-        posterUrl: '/previews/bikol-dictionary.webp',
+        posterUrl: '/previews/bikol-dictionary-home.webp',
         stack: ['Next.js', 'TypeScript', 'PostgreSQL', 'Supabase', 'Prisma'],
         highlights: [
             'Full-text search across 9,000+ entries',
@@ -630,7 +630,7 @@ export const projects: ProjectItem[] = [
         summary: 'A scholarship portal for Filipino tertiary students: a filterable directory, readiness assessments, an exam reviewer, and Owel, a retrieval-augmented chatbot that answers from verified scholarship records instead of model recall.',
         sourceUrl: 'https://github.com/Yahiro025/tanglaw',
         liveUrl: 'https://tanglaw-project.vercel.app/',
-        posterUrl: '/previews/tanglaw.webp',
+        posterUrl: '/previews/tanglaw-home.webp',
         stack: ['Next.js', 'Express', 'pgvector', 'LangChain', 'Gemini'],
         highlights: [
             'RAG answers grounded in curated scholarship data',
@@ -664,7 +664,7 @@ export const projects: ProjectItem[] = [
         summary: 'A scholarship assistant for PUP Iskolars ng Bayan with personalised matching, eligibility checks, and application review, built on Next.js route handlers with Gemini and Groq through LangChain.',
         sourceUrl: 'https://github.com/Yahiro025/ScholarAid',
         liveUrl: 'https://scholar-aid-rho.vercel.app',
-        posterUrl: '/previews/scholaraid.webp',
+        posterUrl: '/previews/scholaraid-home.webp',
         stack: ['Next.js', 'Prisma', 'PostgreSQL', 'NextAuth', 'LangChain'],
         highlights: [
             'Separate API routes for chat, matching, eligibility, and review',

@@ -11,10 +11,10 @@ import { isLowPowerDevice } from '@/lib/motion'
 // Intrinsic sizes of the five WebP posters: width and height reserve the box before decode.
 const POSTER_SIZE: Record<string, { width: number; height: number }> = {
     '/previews/bantayog-login.webp': { width: 1600, height: 1000 },
-    '/previews/bikol-dictionary.webp': { width: 1512, height: 806 },
+    '/previews/bikol-dictionary-home.webp': { width: 1600, height: 1000 },
     '/previews/reviewer.webp': { width: 1512, height: 806 },
-    '/previews/scholaraid.webp': { width: 922, height: 1029 },
-    '/previews/tanglaw.webp': { width: 1512, height: 806 }
+    '/previews/scholaraid-home.webp': { width: 1600, height: 975 },
+    '/previews/tanglaw-home.webp': { width: 1600, height: 1000 }
 }
 
 export const WorkIndex: FC = (): ReactNode => {
