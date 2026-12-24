@@ -615,7 +615,7 @@ export const projects: ProjectItem[] = [
         posterUrl: '/previews/bikol-dictionary-home.webp',
         stack: ['Next.js', 'TypeScript', 'PostgreSQL', 'Supabase', 'Prisma'],
         highlights: [
-            'Full-text search across 9,000+ entries',
+            'Full-text search across 10,000+ entries',
             'PostgreSQL indexing for sub-second queries',
             'Data model ready for more Philippine regional languages'
         ]

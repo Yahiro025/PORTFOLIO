@@ -18,7 +18,7 @@ Personal portfolio for Bennett Payoyo, second-year Computer Science student at t
 
 ## Positioning
 
-A student already contributing upstream. In September 2026 four pull requests were merged into Prettier (52k stars), pnpm (37k), Tabby (75k) and Node.js's Undici (8k): 172k combined stars. Alongside that, full-stack builds for Bicol and Filipino students: a 9,000+ entry Bikol dictionary, TANGLAW (RAG scholarship navigator), and BANTAYOG, 1st Runner-Up at GDG on Campus PUP SparkFest.
+A student already contributing upstream. In September 2026 four pull requests were merged into Prettier (52k stars), pnpm (37k), Tabby (75k) and Node.js's Undici (8k): 172k combined stars. Alongside that, full-stack builds for Bicol and Filipino students: a 10,000+ entry Bikol dictionary, TANGLAW (RAG scholarship navigator), and BANTAYOG, 1st Runner-Up at GDG on Campus PUP SparkFest.
 
 Bennett works AI-assisted and verifies with tests, maintainer review, and real deployments. The site says so plainly.
 
