@@ -48,7 +48,7 @@ Visual world (recorded in DESIGN.md): ink and bone grounds with one accent body 
 
 Open gaps, recorded not invented:
 - BANTAYOG source repository (`alxxrzfyr/BANTAYOG`) returns 404; no source link is shown.
-- BANTAYOG stack follows the resume (Polygon Amoy testnet); the earlier site listed Stellar settlement. Confirm which is current.
+- BANTAYOG stack follows its repository README: Stellar testnet ledger and PayPal sandbox invoicing (it moved off Polygon Amoy).
 - ScholarAid is not on the resume; kept from the earlier site with README facts.
 
 ## Product Principles

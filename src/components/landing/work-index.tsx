@@ -10,7 +10,7 @@ import { isLowPowerDevice } from '@/lib/motion'
 
 // Intrinsic sizes of the five WebP posters: width and height reserve the box before decode.
 const POSTER_SIZE: Record<string, { width: number; height: number }> = {
-    '/previews/bantayog.webp': { width: 922, height: 1029 },
+    '/previews/bantayog-login.webp': { width: 1600, height: 1000 },
     '/previews/bikol-dictionary.webp': { width: 1512, height: 806 },
     '/previews/reviewer.webp': { width: 1512, height: 806 },
     '/previews/scholaraid.webp': { width: 922, height: 1029 },

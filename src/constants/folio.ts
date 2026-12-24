@@ -591,13 +591,13 @@ export const projects: ProjectItem[] = [
         descriptor: 'Blockchain-backed nutrition subsidy',
         year: 'Jul 2026',
         meta: 'Backend developer · team of 4',
-        summary: 'A nutrition-subsidy prototype for LGUs, guardians, and sari-sari merchants. QR Nutri-Passes restrict redemptions to approved food purchases, Gemini recognises the products at checkout, and settlement runs on the Polygon Amoy testnet.',
+        summary: 'A nutrition-subsidy prototype for LGUs, guardians, and sari-sari merchants. QR Nutri-Passes restrict redemptions to approved food purchases, Gemini helps recognise products at checkout, purchases are recorded on the Stellar testnet, and store claims are invoiced through the PayPal sandbox.',
         liveUrl: 'https://admin-bantayog.vercel.app',
-        posterUrl: '/previews/bantayog.webp',
-        stack: ['Next.js', 'Polygon Amoy', 'Gemini API'],
+        posterUrl: '/previews/bantayog-login.webp',
+        stack: ['Next.js', 'Hono', 'Supabase', 'Stellar testnet', 'PayPal sandbox', 'Gemini API'],
         highlights: [
             'Server-enforced purchase rules behind QR Nutri-Pass credits',
-            'Gemini-powered product recognition wired into settlement'
+            'Gemini product recognition and store-claim review summaries'
         ],
         role: 'Backend developer',
         result: '1st Runner-Up, GDG on Campus PUP SparkFest · Top 20, CrypTita Plays Builder Showcase'
