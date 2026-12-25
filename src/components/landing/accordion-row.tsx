@@ -31,6 +31,7 @@ export const AccordionRow = memo(({ project, index, open, posterSize, onToggle, 
                     onClick={() => onToggle(index)}
                     onPointerEnter={event => {
                         if (event.pointerType !== 'mouse') return
+                        if (!seen) setSeen(true)
                         onHover(open ? null : project.posterUrl ?? null)
                     }}
                     onPointerLeave={() => onHover(null)}

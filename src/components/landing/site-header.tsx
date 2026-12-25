@@ -30,6 +30,8 @@ export const SiteHeader: FC = (): ReactNode => {
         const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-tone]'))
         let bounds: SectionBound[] = []
         let boundsDirty = true
+        let lastSection = ''
+        let hasSection = false
         let lastTone = ''
         let current: HTMLElement | undefined
         let resizeTimer = 0
@@ -72,6 +74,12 @@ export const SiteHeader: FC = (): ReactNode => {
                     lastTone = nextTone
                     document.documentElement.dataset.headerTone = nextTone
                     setTone(nextTone)
+                }
+                const section = current.id || current.closest('[id]')?.id || current.dataset.section || ''
+                if (!hasSection || section !== lastSection) {
+                    if (hasSection) window.dispatchEvent(new Event('gravity:section'))
+                    lastSection = section
+                    hasSection = true
                 }
             }
         }

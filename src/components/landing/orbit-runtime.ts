@@ -280,7 +280,7 @@ export const mountOrbitStage = (els: OrbitStageElements): (() => void) => {
                 transform: `translate(${target.left - base.left}px, ${target.top - base.top}px) scale(${target.width / base.width}, ${target.height / base.height})`,
                 opacity: 0.6
             }
-        ], { duration: 420, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'forwards' })
+        ], { duration: 520, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'forwards' })
         overlayAnim = anim
         anim.onfinish = () => {
             if (overlayAnim !== anim) return
@@ -408,6 +408,7 @@ export const mountOrbitStage = (els: OrbitStageElements): (() => void) => {
             const color = col > 0 ? `rgb(${floodRgb(col, accentRgb).join(',')})` : ''
             if (color !== lastDiscBg) {
                 lastDiscBg = color
+                disc.style.transition = col > 0 ? 'none' : ''
                 disc.style.backgroundColor = color
             }
         } else {

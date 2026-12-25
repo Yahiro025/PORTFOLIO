@@ -5,7 +5,7 @@ import { Fragment, useEffect, useRef } from 'react'
 
 import { requestFrame } from '@/lib/frame'
 import { useRangeObserver } from '@/lib/hooks'
-import { richMotion, splitWords } from '@/lib/motion'
+import { isLowPowerDevice, prefersReducedMotion, splitChars } from '@/lib/motion'
 import { computeWindowDiff } from '@/lib/physics'
 import { TOOLBOX } from '@/constants/client'
 
@@ -38,7 +38,7 @@ const CHAPTERS: Chapter[] = [
     }
 ]
 
-const WINDOW = 4
+const WINDOW = 14
 
 export const Story: FC = (): ReactNode => {
     const sectionRef = useRef<HTMLElement>(null)
@@ -51,18 +51,18 @@ export const Story: FC = (): ReactNode => {
     useRangeObserver(sectionRef, { write: () => splitJob.current.write?.() }, '600px 0px')
     useRangeObserver(inviteRef, { write: () => inviteJob.current.write?.() }, '0px 0px -20% 0px')
 
-    // Each chapter's text holds still while a short accent wave reads through its words.
+    // Each chapter's text holds still while a short accent wave reads through it character-by-character.
     useEffect(() => {
         const section = sectionRef.current
         if (!section) return
-        const canWave = richMotion()
+        const staticMode = prefersReducedMotion() || isLowPowerDevice()
         const slots = Array.from(section.querySelectorAll<HTMLElement>('[data-slot]'))
         const keys = Array.from(section.querySelectorAll<HTMLElement>('[data-key]'))
         const posts = slots.map(slot => ({
             slot,
             text: slot.querySelector<HTMLElement>('[data-wave]'),
             hold: slot.querySelector<HTMLElement>('[data-hold]'),
-            words: [] as HTMLSpanElement[],
+            chars: [] as HTMLSpanElement[],
             underline: slot.querySelector<HTMLElement>('.bio-underline'),
             underAt: -1,
             lo: 0,
@@ -78,7 +78,7 @@ export const Story: FC = (): ReactNode => {
             holdTops = posts.map(post => post.hold ? parseFloat(getComputedStyle(post.hold).top) || 0 : 0)
             holdHeights = posts.map(post => post.hold?.offsetHeight ?? 0)
         }
-        if (canWave) measure()
+        if (!staticMode && vw > 720) measure()
 
         let lastCurrent = -1
         let rects: DOMRect[] = []
@@ -91,9 +91,9 @@ export const Story: FC = (): ReactNode => {
 
         const setWindow = (post: typeof posts[number], lo: number, hi: number) => {
             if (lo === post.lo && hi === post.hi) return
-            const { add, remove } = computeWindowDiff(post.lo, post.hi, lo, hi, post.words.length)
-            for (const index of remove) post.words[index].classList.remove('is-hot')
-            for (const index of add) post.words[index].classList.add('is-hot')
+            const { add, remove } = computeWindowDiff(post.lo, post.hi, lo, hi, post.chars.length)
+            for (const index of remove) post.chars[index].classList.remove('is-hot')
+            for (const index of add) post.chars[index].classList.add('is-hot')
             post.lo = lo
             post.hi = hi
         }
@@ -106,7 +106,7 @@ export const Story: FC = (): ReactNode => {
                 const rect = rects[index]
                 if (!rect) return
                 if (rect.top < vh * 0.5) current = index
-                if (stacked || !post.hold || !canWave) {
+                if (stacked || !post.hold || staticMode) {
                     setWindow(post, 0, -1)
                     post.underline?.classList.toggle('is-drawn', rect.top < vh * 0.55)
 
@@ -115,7 +115,7 @@ export const Story: FC = (): ReactNode => {
                 const holdTop = holdTops[index]
                 const travel = rect.height - holdHeights[index]
                 const t = travel > 0 ? Math.min(1, Math.max(0, (holdTop - rect.top) / travel)) : 0
-                const front = Math.floor(t * (post.words.length + WINDOW * 2)) - WINDOW
+                const front = Math.floor(t * (post.chars.length + WINDOW * 2)) - WINDOW
                 setWindow(post, front - WINDOW + 1, front)
                 post.underline?.classList.toggle('is-drawn', post.underAt >= 0 && front >= post.underAt)
             })
@@ -126,7 +126,7 @@ export const Story: FC = (): ReactNode => {
             read: () => {
                 vw = window.innerWidth
                 vh = window.innerHeight
-                if (measurePending && canWave) {
+                if (measurePending && !staticMode && vw > 720) {
                     measure()
                     measurePending = false
                 }
@@ -136,7 +136,7 @@ export const Story: FC = (): ReactNode => {
         }
         waveJob.current = wave
 
-        let splitDone = !canWave
+        let splitDone = staticMode
         let frameCancel: (() => void) | null = null
         const schedule = () => {
             frameCancel?.()
@@ -149,10 +149,10 @@ export const Story: FC = (): ReactNode => {
                 splitDone = true
                 posts.forEach(post => {
                     if (!post.text) return
-                    post.words = splitWords(post.text, 'z')
-                    for (const word of post.words) word.classList.remove('is-hot')
+                    post.chars = splitChars(post.text, 'z')
+                    for (const char of post.chars) char.classList.remove('is-hot')
                     const firstUnder = post.underline?.querySelector<HTMLElement>('.z')
-                    post.underAt = firstUnder ? post.words.indexOf(firstUnder) : -1
+                    post.underAt = firstUnder ? post.chars.indexOf(firstUnder) : -1
                     post.lo = 0
                     post.hi = -1
                 })

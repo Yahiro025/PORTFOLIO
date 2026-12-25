@@ -160,6 +160,7 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
             field.classList.toggle('is-born', born)
             field.classList.toggle('is-paused', !(born && bornRef.current.inView))
             for (const refresh of fieldRefreshRef.current) refresh()
+            requestFrame(flyJobRef.current)
         }
     }
     useRangeObserver(sectionRef, bornJob, '60% 0px')

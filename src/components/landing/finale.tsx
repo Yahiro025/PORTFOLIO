@@ -13,14 +13,14 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { addLoop } from '@/lib/frame'
+import { addLoop, requestFrame } from '@/lib/frame'
 import { useManilaTime, useRangeObserver } from '@/lib/hooks'
 import { clamp01, isLowPowerDevice, prefersReducedMotion } from '@/lib/motion'
 import { orbPath, ORB_PATH } from '@/lib/physics'
 import { CONTACT } from '@/constants/client'
 
 // Orb flight, in viewport heights relative to the ring's centre.
-const FLIGHT_MS = 750
+const FLIGHT_MS = 1500
 const R_SMALL = 0.02
 const R_LARGE = 0.125
 
@@ -160,7 +160,21 @@ export const Finale: FC = (): ReactNode => {
         jobRef.current = job
         setOrb(0)
 
+        let resizeTimer = 0
+        let frameCancel: (() => void) | null = null
+        const onResize = () => {
+            window.clearTimeout(resizeTimer)
+            resizeTimer = window.setTimeout(() => {
+                frameCancel?.()
+                frameCancel = requestFrame(job)
+            }, 120)
+        }
+        window.addEventListener('resize', onResize, { passive: true })
+
         return () => {
+            window.removeEventListener('resize', onResize)
+            window.clearTimeout(resizeTimer)
+            frameCancel?.()
             jobRef.current = {}
             stopFlight?.()
         }

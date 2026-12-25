@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AccordionRow } from '@/components/landing/accordion-row'
 import { projects } from '@/constants/client'
 import { addLoop } from '@/lib/frame'
-import { richMotion } from '@/lib/motion'
+import { finePointer, isLowPowerDevice } from '@/lib/motion'
 
 // Intrinsic sizes of the five WebP posters: width and height reserve the box before decode.
 const POSTER_SIZE: Record<string, { width: number; height: number }> = {
@@ -33,7 +33,7 @@ export const WorkIndex: FC = (): ReactNode => {
     }, [lensEnabled])
 
     useEffect(() => {
-        setLensEnabled(richMotion())
+        setLensEnabled(!isLowPowerDevice() && finePointer())
     }, [])
 
     // The lens trails the pointer on devices that hover.

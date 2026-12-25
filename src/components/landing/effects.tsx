@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
 
 import { addLoop } from '@/lib/frame'
 import { CAPTURE, stepCapture } from '@/lib/physics'
-import { isLowPowerDevice, prefersReducedMotion, richMotion } from '@/lib/motion'
+import { finePointer, isLowPowerDevice, prefersReducedMotion, richMotion } from '@/lib/motion'
 
 // Every click shifts the one accent body to the next colour; ink text stays legible on all three.
 const ACCENTS = [
@@ -42,7 +42,7 @@ const GravityCursor: FC = (): ReactNode => {
 
     useEffect(() => {
         const root = rootRef.current
-        if (!root || !richMotion()) return
+        if (!root || !finePointer() || prefersReducedMotion() || isLowPowerDevice()) return
 
         let targetX = 0
         let targetY = 0
@@ -71,12 +71,17 @@ const GravityCursor: FC = (): ReactNode => {
         let capture: CaptureState = { captured: false, releaseMs: 0 }
 
         const wells = Array.from(document.querySelectorAll<HTMLElement>('[data-gravity-well]'))
+        const seqFlood = document.querySelector<HTMLElement>('.seq-flood')
+        const seqDisc = document.querySelector<HTMLElement>('.seq-disc')
+        const seqStage = document.querySelector<HTMLElement>('.seq-stage')
         let wellBounds: CachedRect[] = []
         let accentBounds: CachedRect[] = []
+        let viewportHeight = window.innerHeight
 
         // Document-relative bounds refresh only on mount/resize, never during scrolling.
         const refreshBounds = () => {
             viewportWidth = window.innerWidth
+            viewportHeight = window.innerHeight
             scrollY = window.scrollY
             wellBounds = []
             for (const node of wells) {
@@ -93,7 +98,8 @@ const GravityCursor: FC = (): ReactNode => {
                 })
             }
             accentBounds = []
-            for (const node of document.querySelectorAll<HTMLElement>('[data-cursor-invert]')) {
+            for (const node of document.querySelectorAll<HTMLElement>('[data-cursor-invert], .bg-ember, .cn-center')) {
+                if (node.closest('header')) continue
                 const rect = node.getBoundingClientRect()
                 if (rect.width === 0 || rect.height === 0) continue
                 accentBounds.push({
@@ -106,6 +112,29 @@ const GravityCursor: FC = (): ReactNode => {
                 })
             }
             geometryDirty = false
+        }
+
+        const isOverAccentStage = (): boolean => {
+            if (!seqStage || seqStage.style.visibility === 'hidden') return false
+            if (seqFlood && seqFlood.style.visibility !== 'hidden') {
+                const rect = seqFlood.getBoundingClientRect()
+                if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+                    const clip = seqFlood.style.clipPath
+                    if (!clip || clip === 'none') return true
+                    const match = clip.match(/circle\(([\d.]+)px/)
+                    if (match) {
+                        const r = Number(match[1])
+                        return Math.hypot(x - (rect.left + rect.width / 2), y - (rect.top + rect.height / 2)) <= r
+                    }
+                    return true
+                }
+            }
+            if (seqDisc && seqDisc.style.visibility === 'visible' && seqStage.dataset.tone !== 'bone') {
+                const match = seqDisc.style.transform.match(/scale\(([\d.]+)\)/)
+                const r = match ? 78 * Number(match[1]) : 78
+                return Math.hypot(x - viewportWidth / 2, y - viewportHeight / 2) <= r
+            }
+            return false
         }
 
         const job: FrameJob = {
@@ -124,11 +153,13 @@ const GravityCursor: FC = (): ReactNode => {
                     if (box.el === well) currentDistance = distance
                 }
                 const headerTone = document.documentElement.dataset.headerTone
-                onAccent = (headerTone === 'ember' && y < 72) || accentBounds.some(box => {
-                    const top = box.top - scrollY
-                    const bottom = box.bottom - scrollY
-                    return x >= box.left && x <= box.right && y >= top && y <= bottom
-                })
+                onAccent = (headerTone === 'ember' && y < 76)
+                    || isOverAccentStage()
+                    || accentBounds.some(box => {
+                        const top = box.top - scrollY
+                        const bottom = box.bottom - scrollY
+                        return x >= box.left && x <= box.right && y >= top && y <= bottom
+                    })
             },
             write: () => {
                 const now = performance.now()
