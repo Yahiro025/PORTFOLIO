@@ -173,7 +173,7 @@ export const SiteHeader: FC = (): ReactNode => {
                                 <a
                                     href={item.href}
                                     className={cn(
-                                        'rounded-full px-3.5 py-2 text-small transition-colors duration-300',
+                                        'rounded-full px-3.5 py-2 text-small transition-[background-color] duration-150',
                                         onDark ? 'hover:bg-bone/10' : 'hover:bg-ink/10'
                                     )}
                                 >
@@ -187,7 +187,7 @@ export const SiteHeader: FC = (): ReactNode => {
                                 target='_blank'
                                 rel='noreferrer'
                                 className={cn(
-                                    'inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-small transition-colors duration-300',
+                                    'inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-small transition-[background-color] duration-150',
                                     onDark ? 'hover:bg-bone/10' : 'hover:bg-ink/10'
                                 )}
                             >

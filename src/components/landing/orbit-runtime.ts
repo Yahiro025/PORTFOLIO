@@ -156,7 +156,6 @@ export const mountOrbitStage = (els: OrbitStageElements): (() => void) => {
             const img = document.createElement('img')
             img.src = data.thumbSrc
             img.alt = ''
-            img.loading = 'lazy'
             img.decoding = 'async'
             img.draggable = false
             el.style.opacity = '0'
