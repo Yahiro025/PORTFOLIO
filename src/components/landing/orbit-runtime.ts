@@ -461,13 +461,19 @@ export const mountOrbitStage = (els: OrbitStageElements): (() => void) => {
             stage.style.opacity = stageOpacity
         }
         const stageVis = Number(stageOpacity) < 0.02 ? 'hidden' : ''
+        let toneChanged = false
         if (stageVis !== lastStageVis) {
             lastStageVis = stageVis
             stage.style.visibility = stageVis
+            toneChanged = true
         }
         const headerCovered = r > Math.hypot(vw / 2, vh / 2 - 40)
         const tone = col > FLOOD_MASK.explodeStart && headerCovered ? 'bone' : headerCovered && col === 0 ? 'ember' : 'ink'
-        if (stage.dataset.tone !== tone) stage.dataset.tone = tone
+        if (stage.dataset.tone !== tone) {
+            stage.dataset.tone = tone
+            toneChanged = true
+        }
+        if (toneChanged) window.dispatchEvent(new CustomEvent('gravity:tone'))
 
         // Never mount or animate the 24-card sphere while completely occluded by the opaque manifesto.
         if (progress > 0.12 && col < SUCK_END) ensureCards()
@@ -733,6 +739,7 @@ export const mountOrbitStage = (els: OrbitStageElements): (() => void) => {
     window.addEventListener('keydown', onKey)
     document.addEventListener('click', onAccent)
     updateFlood()
+    window.dispatchEvent(new CustomEvent('gravity:tone', { detail: { dirty: true } }))
 
     return () => {
         stopOrbit?.()

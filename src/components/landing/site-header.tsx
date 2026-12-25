@@ -63,7 +63,7 @@ export const SiteHeader: FC = (): ReactNode => {
             read: () => {
                 if (boundsDirty) refreshBounds()
                 const probe = window.scrollY + 44
-                current = bounds.find(bound => bound.top <= probe && bound.bottom > probe)?.el
+                current = bounds.find(bound => bound.top <= probe && bound.bottom > probe && bound.el.style.visibility !== 'hidden')?.el
             },
             write: () => {
                 if (!current) return
@@ -87,17 +87,22 @@ export const SiteHeader: FC = (): ReactNode => {
             if (!cancelFrame) cancelFrame = requestFrame(scheduled)
         }
         const onScroll = schedule
+        const onToneSync = (event: Event) => {
+            if ((event as CustomEvent<{ dirty?: boolean }>).detail?.dirty) boundsDirty = true
+            schedule()
+        }
         const onResize = () => {
             window.clearTimeout(resizeTimer)
             resizeTimer = window.setTimeout(() => {
                 boundsDirty = true
                 schedule()
-            }, 150)
+            }, 120)
         }
 
         schedule()
         window.addEventListener('scroll', onScroll, { passive: true })
         window.addEventListener('resize', onResize, { passive: true })
+        window.addEventListener('gravity:tone', onToneSync)
 
         const main = document.getElementById('main')
         let observer: ResizeObserver | null = null
@@ -109,6 +114,7 @@ export const SiteHeader: FC = (): ReactNode => {
         return () => {
             window.removeEventListener('scroll', onScroll)
             window.removeEventListener('resize', onResize)
+            window.removeEventListener('gravity:tone', onToneSync)
             window.clearTimeout(resizeTimer)
             observer?.disconnect()
             cancelFrame?.()

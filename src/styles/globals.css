@@ -178,8 +178,6 @@ body {
    sequence, constellation, reading wave, finale, footer.
    ------------------------------------------------------------------ */
 
-.tone-ember { transition: background-color 0.35s ease; }
-
 /* Cursor body: trails the pointer, captured by calls to action. */
 .gravity-cursor {
     position: fixed; left: 0; top: 0; width: 0; height: 0;
@@ -322,7 +320,7 @@ html.rich-motion .cn-section::after { content: ''; display: block; height: 25svh
 .cn-veil { width: 48%; background: linear-gradient(to right, transparent, var(--bone) 12%); }
 .cn-anchor { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 .cn-field {
-    --cn-d: min(112vh, 1080px, 68vw);
+    --cn-d: min(94vh, 960px, 64vw);
     --u: calc(var(--cn-d) / 640);
     position: absolute; left: 0; top: 0;
     width: var(--cn-d); height: var(--cn-d);
@@ -378,7 +376,7 @@ html.rich-motion .cn-field:not(.is-paused) .cn-counter {
     translate: -50% -50%; border-radius: 9999px; background: var(--ink);
 }
 .cn-cases { pointer-events: none; }
-.cn-cases-text { fill: var(--ink); opacity: 0.38; font-size: 9px; font-weight: 400; letter-spacing: 0.16em; }
+.cn-cases-text { fill: var(--ink); opacity: 0.36; font-size: 8.5px; font-weight: 400; letter-spacing: 0.03em; }
 .cn-center {
     --cn-c: clamp(124px, 16vh, 144px);
     width: var(--cn-c); height: var(--cn-c);
@@ -404,13 +402,11 @@ html.rich-motion .cn-section.is-born .cn-center { opacity: 1; transition: transf
 .cn-center a { pointer-events: none; }
 .cn-center:hover a, .cn-center:focus-within a, .cn-center.is-open a { pointer-events: auto; }
 .cn-dot { transition: opacity 0.2s ease; }
-.cn-dot.is-away { opacity: 0; }
-.cn-fly { position: fixed; left: 0; top: 0; z-index: 3; border-radius: 50%; background: var(--ember); pointer-events: none; opacity: 0; will-change: transform; }
-.cn-fly.is-flying { opacity: 1; }
 @media (max-width: 767px) {
-    .cn-sticky { position: relative; height: 96vw; }
-    .cn-field { --cn-d: 88vw; }
-    .cn-flow { position: relative; height: auto; margin-top: 0; padding-top: 2.5rem; }
+    .cn-sticky { position: relative; height: 108vw; }
+    .cn-field { --cn-d: 76vw; }
+    .cn-cases-text { opacity: 0.24; font-size: 7.5px; }
+    .cn-flow { position: relative; height: auto; margin-top: 0; padding-top: 1.5rem; }
     .cn-veil { display: none; }
 }
 
@@ -527,11 +523,11 @@ html.rich-motion .finale-orb::after { transition: opacity 0.3s ease; }
 /* Footer: only at the very top and the very end. */
 .site-footer {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-    color: var(--bone);
-    opacity: 0; pointer-events: none; transition: opacity 0.4s ease;
+    background: var(--ink); color: var(--bone);
+    opacity: 0; pointer-events: none; transition: opacity 0.16s ease;
 }
 .site-footer.is-visible { opacity: 1; pointer-events: auto; }
-.site-footer.is-end { color: var(--ink); }
+.site-footer.is-end { background: var(--bone); color: var(--ink); }
 .site-footer-row {
     display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 20px;
     padding: 13px 20px 17px; font-size: var(--text-small);
@@ -539,8 +535,8 @@ html.rich-motion .finale-orb::after { transition: opacity 0.3s ease; }
 }
 .site-footer-row > :nth-child(3) { justify-self: end; }
 @media (min-width: 640px) { .site-footer-row { padding-left: 40px; padding-right: 40px; } }
-.site-footer-tick { position: absolute; left: 50%; bottom: 100%; width: 1px; height: 92px; background: color-mix(in oklab, currentColor 35%, transparent); transition: opacity 0.4s ease; }
-.site-footer.is-end .site-footer-tick { opacity: 0; }
+.site-footer-tick { position: absolute; left: 50%; bottom: 100%; width: 1px; height: 92px; background: color-mix(in oklab, currentColor 35%, transparent); }
+.site-footer.is-end .site-footer-tick { display: none; }
 .site-footer-tick i { position: absolute; left: -2px; top: 0; width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: tick-run 2.6s cubic-bezier(0.55, 0.06, 0.45, 0.94) infinite; }
 @keyframes tick-run {
     0% { transform: translateY(0); opacity: 0; }

@@ -432,7 +432,7 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                 </div>
             </div>
 
-            <p className='hero-tap-hint pointer-events-none absolute left-5 top-[calc(6rem+34vw)] z-10 text-small text-muted-ink md:hidden'>
+            <p className='hero-tap-hint pointer-events-none absolute left-5 top-[calc(10.5rem+38vw)] z-10 text-small text-muted-ink md:hidden'>
                 tap anywhere to pull
             </p>
         </section>

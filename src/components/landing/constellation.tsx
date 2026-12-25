@@ -50,9 +50,9 @@ interface OrbitPhase {
 // The featured pull requests fill these tracks in order, then the most-starred repository left; the inner four are named.
 const NODES: OrbitNode[] = [
     { radius: 130, duration: 12, restAngle: -42, size: 25, variant: 'accent', labelled: true },
-    { radius: 195, duration: 21.6, restAngle: 28, size: 20, variant: 'ink', labelled: true, moon: 18 },
-    { radius: 285, duration: 24, restAngle: -132, size: 18, variant: 'accent', labelled: true },
-    { radius: 355, duration: 27, restAngle: 118, size: 26, variant: 'ring', labelled: true },
+    { radius: 195, duration: 21.6, restAngle: 155, size: 20, variant: 'ink', labelled: true, moon: 18 },
+    { radius: 285, duration: 24, restAngle: -128, size: 18, variant: 'accent', labelled: true },
+    { radius: 355, duration: 27, restAngle: 128, size: 26, variant: 'ring', labelled: true },
     { radius: 425, duration: 36, restAngle: -12, size: 19, variant: 'ring' },
     { radius: 480, duration: 54, restAngle: -86, size: 25, variant: 'ink', moon: 14.4 },
     { radius: 540, duration: 72, restAngle: 156, size: 26, variant: 'ring', moon: 43.2 }
@@ -69,7 +69,7 @@ const MARKS = new Map<string, ComponentType<{ className?: string }>>([
     ['solid', SolidMark]
 ])
 const RINGS = [130, 195, 285, 355, 425, 480, 540]
-const CASES_LIMIT = 14
+const CASES_LIMIT = 18
 const LINK_REACH = 0.5
 const LINK_STRENGTH = 0.45
 
@@ -328,7 +328,7 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                             ))}
                             <g className='cn-cases'>
                                 <text className='cn-cases-text'>
-                                    <textPath href='#cn-cases-path'>
+                                    <textPath href='#cn-cases-path' textLength='1502' lengthAdjust='spacing'>
                                         {cases}{cases}
                                     </textPath>
                                 </text>
@@ -380,7 +380,8 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                                                 style={{
                                                     ['--r' as string]: String(node.size + 13),
                                                     ['--dur' as string]: `${node.moon}s`,
-                                                    ['--a' as string]: '45deg'
+                                                    ['--a' as string]: '-135deg',
+                                                    ['--delay' as string]: `${(-(225 / 360) * node.moon).toFixed(2)}s`
                                                 }}
                                             >
                                                 <div className='cn-offset'>

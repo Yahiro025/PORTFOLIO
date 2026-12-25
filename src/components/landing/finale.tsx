@@ -20,7 +20,7 @@ import { orbPath, ORB_PATH } from '@/lib/physics'
 import { CONTACT } from '@/constants/client'
 
 // Orb flight, in viewport heights relative to the ring's centre.
-const FLIGHT_MS = 1200
+const FLIGHT_MS = 750
 const R_SMALL = 0.02
 const R_LARGE = 0.125
 
@@ -109,7 +109,8 @@ export const Finale: FC = (): ReactNode => {
         let lastRingOpacity = ''
         let lastRingTransform = ''
 
-        const applyProgress = (raw: number) => {
+        let settledJump = false
+        const applyProgress = (raw: number, jumped: boolean) => {
             const e = clamp01(Number.isFinite(raw) ? raw : 0)
             const nextArc = `scaleY(${e.toFixed(3)})`
             if (nextArc !== lastArc) {
@@ -129,8 +130,18 @@ export const Finale: FC = (): ReactNode => {
                 ring.style.transform = nextTransform
             }
 
+            // Anchor jumps directly into #contact or the bottom settle the CTA orb immediately.
+            if (jumped && e >= 0.85 && !flightStart) {
+                settledJump = true
+                flightStart = -1
+                setOrb(1)
+                return
+            }
             if (e > 0.85) launch()
-            else if (e < 0.75) recall()
+            else if (e < 0.75) {
+                settledJump = false
+                recall()
+            }
         }
 
         const job: FrameJob = {
@@ -143,7 +154,7 @@ export const Finale: FC = (): ReactNode => {
                 const span = vh * 0.9
                 const t = span > 0 ? clamp01((vh * 1.1 - rect.top) / span) : 0
                 const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-                applyProgress(e)
+                applyProgress(e, !settledJump && rect.top <= 40)
             }
         }
         jobRef.current = job
@@ -174,8 +185,8 @@ export const Finale: FC = (): ReactNode => {
     }
 
     return (
-        <section ref={wrapRef} id='contact' data-tone='bone' className='finale relative'>
-            <div className='relative'>
+        <section ref={wrapRef} id='contact' data-tone='bone' className='finale relative bg-bone'>
+            <div className='relative bg-bone'>
                 <div className='finale-stage sticky top-0 h-[100svh] overflow-hidden bg-bone'>
                     <svg
                         ref={arcRef}
@@ -202,10 +213,10 @@ export const Finale: FC = (): ReactNode => {
                     </p>
                 </div>
 
-                <div aria-hidden className='h-[45svh]' />
+                <div aria-hidden className='h-[45svh] bg-bone' />
             </div>
 
-            <div className='relative bg-bone px-5 pb-28 pt-10 text-ink sm:px-10'>
+            <div className='relative -mt-px bg-bone px-5 pb-28 pt-12 text-ink sm:px-10'>
                 <div className='flex flex-col items-center gap-6 text-center'>
                     <a
                         href={`mailto:${CONTACT.email}`}
