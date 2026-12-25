@@ -1,4 +1,4 @@
-import type { ComponentType, FC, ReactNode } from 'react'
+import type { ComponentType, FC, ReactNode, Ref } from 'react'
 import type { FrameJob } from '@/lib/frame'
 import type { OpenSourceProps } from '@/types'
 
@@ -7,7 +7,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { ArrowRight, BellRing } from 'lucide-react'
 
 import { cn, formatStars } from '@/lib/utils'
-import { addLoop } from '@/lib/frame'
+import { addLoop, requestFrame } from '@/lib/frame'
 import { useRangeObserver } from '@/lib/hooks'
 import { finePointer, isLowPowerDevice, prefersReducedMotion, richMotion } from '@/lib/motion'
 import { centerReducer } from '@/lib/physics'
@@ -71,10 +71,10 @@ const MARKS = new Map<string, ComponentType<{ className?: string }>>([
 const RINGS = [130, 195, 285, 355, 425, 480, 540]
 const CASES_LIMIT = 18
 const LINK_REACH = 0.5
-const LINK_STRENGTH = 0.45
+const LINK_STRENGTH = 0.5
 
-const Dot: FC = (): ReactNode => (
-    <span aria-hidden className='cn-dot ml-[0.06em] inline-block size-[0.3em] rounded-full bg-ember' />
+const Dot: FC<{ dotRef?: Ref<HTMLSpanElement> }> = ({ dotRef }): ReactNode => (
+    <span ref={dotRef} aria-hidden className='cn-dot ml-[0.06em] inline-block size-[0.3em] rounded-full bg-ember' />
 )
 
 export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
@@ -93,8 +93,14 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
     const stickyRef = useRef<HTMLDivElement>(null)
     const fieldRef = useRef<HTMLDivElement>(null)
     const plexusRef = useRef<HTMLCanvasElement>(null)
+    const casesRef = useRef<HTMLCanvasElement>(null)
+    const guestRef = useRef<HTMLDivElement>(null)
     const centerRef = useRef<HTMLDivElement>(null)
+    const titleRef = useRef<HTMLHeadingElement>(null)
+    const titleDotRef = useRef<HTMLSpanElement>(null)
     const bornRef = useRef({ top: 0, rich: false, viewport: 0, born: false, inView: false })
+    const flyJobRef = useRef<FrameJob>({})
+    const fieldRefreshRef = useRef(new Set<() => void>())
 
     // Orbits run on desktop once born and on mobile while visible (always paused off-screen or in low-power).
     useEffect(() => {
@@ -153,11 +159,14 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
             section.classList.toggle('is-born', born)
             field.classList.toggle('is-born', born)
             field.classList.toggle('is-paused', !(born && bornRef.current.inView))
+            for (const refresh of fieldRefreshRef.current) refresh()
         }
     }
     useRangeObserver(sectionRef, bornJob, '60% 0px')
+    useRangeObserver(sectionRef, flyJobRef.current, '60% 0px')
 
-    // Lightweight 1x-DPR, 10Hz plexus on capable desktop only; 0 VRAM and 0 CPU on mobile/low-end.
+    // Plexus: faint lines between bodies that drift within reach, the cursor included.
+    // Runs on capable desktop pointers at 1x DPR so low-end phones never pay 20Hz 2D canvas repaint cost.
     useEffect(() => {
         const sticky = stickyRef.current
         const field = fieldRef.current
@@ -168,19 +177,23 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
         if (!ctx) return
 
         let tracks: OrbitPhase[] | null = null
+        let guest: OrbitPhase | null = null
         let ink = '#0e0e0d'
         let styled = false
         let pointer: { x: number; y: number } | null = null
+        let pointerDirty = false
 
         const onMove = (event: PointerEvent) => {
             pointer = { x: event.clientX, y: event.clientY }
+            pointerDirty = true
         }
         const onLeave = () => {
             pointer = null
+            pointerDirty = true
         }
         if (finePointer()) {
-            sticky.addEventListener('pointermove', onMove, { passive: true })
-            sticky.addEventListener('pointerleave', onLeave)
+            section.addEventListener('pointermove', onMove, { passive: true })
+            section.addEventListener('pointerleave', onLeave)
         }
 
         let boxLeft = 0
@@ -193,12 +206,31 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
         let last = 0
         let stop: (() => void) | null = null
         let layoutDirty = true
-        let resizeTimer = 0
-        const onResize = () => {
-            window.clearTimeout(resizeTimer)
-            resizeTimer = window.setTimeout(() => { layoutDirty = true }, 150)
+        let scaling = false
+
+        const onLayout = () => {
+            if (!stop) return
+            layoutDirty = true
         }
-        window.addEventListener('resize', onResize, { passive: true })
+        const onTransitionRun = (event: TransitionEvent) => {
+            if (event.propertyName !== 'scale') return
+            scaling = true
+            layoutDirty = true
+        }
+        const onTransitionEnd = (event: TransitionEvent) => {
+            if (event.propertyName !== 'scale') return
+            scaling = false
+            layoutDirty = true
+        }
+        const refresh = () => {
+            layoutDirty = true
+        }
+        fieldRefreshRef.current.add(refresh)
+        field.addEventListener('transitionrun', onTransitionRun)
+        field.addEventListener('transitionend', onTransitionEnd)
+        field.addEventListener('transitioncancel', onTransitionEnd)
+        window.addEventListener('scroll', onLayout, { passive: true })
+        window.addEventListener('resize', onLayout, { passive: true })
 
         let points: { x: number; y: number }[] = []
         let live = false
@@ -212,6 +244,14 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                         duration: Number(el.dataset.dur) || 1,
                         phase: (((Number(el.dataset.angle) || 0) % 360) + 360) % 360 / 360
                     }))
+                    const guestEl = field.querySelector<HTMLElement>('[data-guest]')
+                    if (guestEl) {
+                        guest = {
+                            radius: Number(guestEl.style.getPropertyValue('--r')),
+                            duration: Number(guestEl.dataset.dur) || 30,
+                            phase: 0
+                        }
+                    }
                 }
 
                 const now = performance.now()
@@ -221,13 +261,12 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                 last = now
                 if (!paused) {
                     for (const track of tracks) track.phase = (track.phase + dt / track.duration) % 1
+                    if (guest) guest.phase = (guest.phase + dt / guest.duration) % 1
                 }
 
                 live = !paused && field.classList.contains('is-born')
                 if (!live) return
-                // 10Hz update is plenty for 12s-72s orbits and cuts canvas work 6x.
-                due = layoutDirty || skip++ % 6 === 0
-                if (!due) return
+                if (scaling) layoutDirty = true
                 if (layoutDirty) {
                     layoutDirty = false
                     const box = sticky.getBoundingClientRect()
@@ -241,9 +280,12 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                         styled = true
                         ink = getComputedStyle(sticky).getPropertyValue('--ink').trim() || '#0e0e0d'
                     }
-                    // 1x DPR keeps thin 1px plexus lines crisp at 1/4 the GPU memory.
                     resize = canvas.width !== boxWidth || canvas.height !== boxHeight
                 }
+                // Respond immediately when the cursor moves; otherwise sample at 20Hz while idle.
+                due = resize || scaling || pointerDirty || skip++ % 3 === 0
+                if (!due) return
+                pointerDirty = false
                 const cx = boxWidth / 2
                 const cy = boxHeight / 2
                 const scale = fieldHeight / 640
@@ -251,6 +293,10 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                 for (const track of tracks) {
                     const a = track.phase * Math.PI * 2
                     points.push({ x: cx + Math.cos(a) * track.radius * scale, y: cy + Math.sin(a) * track.radius * scale })
+                }
+                if (guest && guestRef.current?.classList.contains('is-in')) {
+                    const a = guest.phase * Math.PI * 2
+                    points.push({ x: cx + Math.cos(a) * guest.radius * scale, y: cy + Math.sin(a) * guest.radius * scale })
                 }
                 points.push({ x: cx, y: cy })
                 if (pointer) points.push({ x: pointer.x - boxLeft, y: pointer.y - boxTop })
@@ -297,10 +343,217 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
         return () => {
             stop?.()
             visible.disconnect()
-            window.clearTimeout(resizeTimer)
-            sticky.removeEventListener('pointermove', onMove)
-            sticky.removeEventListener('pointerleave', onLeave)
-            window.removeEventListener('resize', onResize)
+            fieldRefreshRef.current.delete(refresh)
+            field.removeEventListener('transitionrun', onTransitionRun)
+            field.removeEventListener('transitionend', onTransitionEnd)
+            field.removeEventListener('transitioncancel', onTransitionEnd)
+            section.removeEventListener('pointermove', onMove)
+            section.removeEventListener('pointerleave', onLeave)
+            window.removeEventListener('scroll', onLayout)
+            window.removeEventListener('resize', onLayout)
+        }
+    }, [])
+
+    // Circular case list: drawn once at 1x DPR when approaching viewport, rotated purely on GPU.
+    useEffect(() => {
+        const section = sectionRef.current
+        const field = fieldRef.current
+        const canvas = casesRef.current
+        if (!section || !field || !canvas) return
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return
+        let disposed = false
+        let near = false
+        let cancel: (() => void) | null = null
+        let size = 0
+        let lastDrawnWidth = 0
+        let style: CSSStyleDeclaration | null = null
+        const glyphs = new Map<string, number>()
+        let measuredFont = -1
+
+        const drawJob: FrameJob = {
+            read: () => {
+                if (disposed || !near) return
+                size = field.offsetWidth
+                if (!size) return
+                style = getComputedStyle(field)
+            },
+            write: () => {
+                if (disposed || !near || !size || !style) return
+                const width = Math.round(size)
+                if (width === lastDrawnWidth) return
+                lastDrawnWidth = width
+                if (canvas.width !== width) {
+                    canvas.width = width
+                    canvas.height = width
+                }
+                ctx.setTransform(1, 0, 0, 1, 0, 0)
+                ctx.clearRect(0, 0, size, size)
+                const scale = size / 640
+                const radius = 240 * scale
+                const circumference = Math.PI * 2 * radius
+                const chars = Array.from(cases.repeat(2))
+                const family = style.fontFamily || 'sans-serif'
+                ctx.fillStyle = style.getPropertyValue('--ink').trim() || '#0e0e0d'
+                ctx.globalAlpha = 0.38
+                ctx.textAlign = 'center'
+                ctx.textBaseline = 'middle'
+                const measure = (fontSize: number) => {
+                    if (fontSize !== measuredFont) {
+                        measuredFont = fontSize
+                        glyphs.clear()
+                    }
+                    ctx.font = `400 ${fontSize}px ${family}`
+                    return chars.map(char => {
+                        const key = `${fontSize}:${char}`
+                        const cached = glyphs.get(key)
+                        if (cached !== undefined) return cached
+                        const w = ctx.measureText(char).width
+                        glyphs.set(key, w)
+                        return w
+                    })
+                }
+                let widths = measure(9 * scale)
+                let advance = widths.reduce((sum, w) => sum + w, 0)
+                if (advance > circumference) {
+                    widths = measure(9 * scale * (circumference / advance))
+                    advance = widths.reduce((sum, w) => sum + w, 0)
+                }
+                const gap = Math.max(0, (circumference - advance) / chars.length)
+                ctx.translate(size / 2, size / 2)
+                let angle = 0
+                for (let i = 0; i < chars.length; i++) {
+                    const step = ((widths[i] + gap) / circumference) * Math.PI * 2
+                    angle += step / 2
+                    ctx.save()
+                    ctx.rotate(angle)
+                    ctx.fillText(chars[i], 0, -radius)
+                    ctx.restore()
+                    angle += step / 2
+                }
+            }
+        }
+        const schedule = (force = false) => {
+            if (disposed || !near) return
+            if (force) lastDrawnWidth = 0
+            cancel?.()
+            cancel = requestFrame(drawJob)
+        }
+
+        const proximity = new IntersectionObserver(([entry]) => {
+            if (!entry.isIntersecting) return
+            near = true
+            proximity.disconnect()
+            schedule()
+        }, { rootMargin: '400px 0px' })
+        proximity.observe(section)
+
+        const observer = new ResizeObserver(() => schedule())
+        observer.observe(field)
+        document.fonts?.ready.then(() => {
+            measuredFont = -1
+            glyphs.clear()
+            schedule(true)
+        })
+
+        return () => {
+            disposed = true
+            cancel?.()
+            proximity.disconnect()
+            observer.disconnect()
+        }
+    }, [cases])
+
+    // The headline's full stop leaves the sentence and joins the orbit as a guest body.
+    useEffect(() => {
+        const dot = titleDotRef.current
+        const guest = guestRef.current
+        const title = titleRef.current
+        const field = fieldRef.current
+        if (!dot || !guest || !title || !field || prefersReducedMotion() || isLowPowerDevice() || window.innerWidth < 640) return
+
+        const fly = document.createElement('div')
+        fly.className = 'cn-fly'
+        fly.setAttribute('aria-hidden', 'true')
+        document.body.appendChild(fly)
+
+        const DURATION = 750
+        let state: 'text' | 'out' | 'orbit' | 'back' = 'text'
+        let start = 0
+        let fromX = 0
+        let fromY = 0
+        let size = 10
+        let stop: (() => void) | null = null
+
+        let pending: 'out' | 'back' | null = null
+        let progress = 0
+        let targetX = 0
+        let targetY = 0
+        const center = (el: Element) => {
+            const r = el.getBoundingClientRect()
+
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+        }
+        const flightJob: FrameJob = {
+            read: () => {
+                progress = Math.min(1, (performance.now() - start) / DURATION)
+                const target = state === 'out' ? center(guest) : center(dot)
+                targetX = target.x
+                targetY = target.y
+            },
+            write: () => {
+                const e = 1 - Math.pow(1 - progress, 3)
+                const x = fromX + (targetX - fromX) * e
+                const y = fromY + (targetY - fromY) * e
+                fly.style.transform = `translate3d(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px, 0)`
+                if (progress < 1) return
+                stop?.()
+                stop = null
+                fly.classList.remove('is-flying')
+                if (state === 'out') {
+                    state = 'orbit'
+                    guest.classList.add('is-in')
+                } else {
+                    state = 'text'
+                    dot.classList.remove('is-away')
+                }
+            }
+        }
+        const flyJob = flyJobRef.current
+        flyJob.read = () => {
+            const r = title.getBoundingClientRect()
+            const middle = (r.top + r.bottom) / 2 / window.innerHeight
+            const born = field.classList.contains('is-born')
+            pending = null
+            if (state === 'text' && born && middle < 0.62) pending = 'out'
+            else if (state === 'orbit' && (!born || middle > 0.72)) pending = 'back'
+            if (!pending) return
+            const from = pending === 'out' ? center(dot) : center(guest)
+            fromX = from.x
+            fromY = from.y
+            size = Math.max(6, (field.offsetWidth / 640) * 12)
+        }
+        flyJob.write = () => {
+            if (!pending) return
+            const direction = pending
+            pending = null
+            fly.style.width = `${size}px`
+            fly.style.height = `${size}px`
+            fly.style.transform = `translate3d(${(fromX - size / 2).toFixed(1)}px, ${(fromY - size / 2).toFixed(1)}px, 0)`
+            fly.classList.add('is-flying')
+            if (direction === 'out') dot.classList.add('is-away')
+            else guest.classList.remove('is-in')
+            state = direction
+            start = performance.now()
+            stop?.()
+            stop = addLoop(flightJob)
+        }
+
+        return () => {
+            flyJob.read = undefined
+            flyJob.write = undefined
+            stop?.()
+            fly.remove()
         }
     }, [])
 
@@ -328,22 +581,25 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                 <canvas ref={plexusRef} aria-hidden className='cn-plexus pointer-events-none absolute inset-0 size-full' />
 
                 <div className='cn-anchor' aria-hidden>
-                    <div ref={fieldRef} className='cn-field is-paused'>
+                    <div ref={fieldRef} className='cn-field is-paused select-none'>
                         <svg viewBox='-320 -320 640 640' className='absolute inset-0 size-full overflow-visible'>
-                            <defs>
-                                <path id='cn-cases-path' d='M 0,-240 A 240,240 0 1,1 -0.01,-240' />
-                            </defs>
                             {RINGS.map((r, index) => (
                                 <circle key={r} className={cn('cn-ring', activeId !== null && bodies[index]?.repo.id === activeId && 'is-active')} r={r} />
                             ))}
-                            <g className='cn-cases'>
-                                <text className='cn-cases-text'>
-                                    <textPath href='#cn-cases-path' textLength='1502' lengthAdjust='spacing'>
-                                        {cases}{cases}
-                                    </textPath>
-                                </text>
-                            </g>
                         </svg>
+
+                        <canvas ref={casesRef} aria-hidden className='cn-cases absolute inset-0 size-full' />
+
+                        <div
+                            data-guest
+                            data-dur='30'
+                            className='cn-track'
+                            style={{ ['--r' as string]: '240', ['--dur' as string]: '30s', ['--a' as string]: '0deg', ['--delay' as string]: '0s' }}
+                        >
+                            <div className='cn-offset'>
+                                <div ref={guestRef} className='cn-guest' />
+                            </div>
+                        </div>
 
                         {bodies.map(({ repo, pr }, index) => {
                             const node = NODES[index]
@@ -444,8 +700,8 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
             </div>
 
             <div className='cn-flow z-20 grid gap-10 px-5 pb-16 sm:px-10 md:grid-cols-12 md:gap-8 md:pb-10 md:pt-28'>
-                <h2 className='cn-title display text-display font-bold md:col-span-6 md:self-start'>
-                    {prCount} merges<Dot />
+                <h2 ref={titleRef} className='cn-title display text-display font-bold md:col-span-6 md:self-start'>
+                    {prCount} merges<Dot dotRef={titleDotRef} />
                     <br />
                     {stars} stars
                     <br />

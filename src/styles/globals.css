@@ -348,11 +348,19 @@ html.rich-motion .cn-section.is-born .cn-field {
     transform-origin: 0 0;
     transform: rotate(calc(var(--a, 0deg) * -1));
 }
-.cn-field:not(.is-paused) .cn-track {
+.cn-field.is-born .cn-track {
     animation: cn-spin var(--dur, 30s) linear var(--delay, 0s) infinite;
 }
-.cn-field:not(.is-paused) .cn-counter {
+.cn-field.is-born .cn-counter {
     animation: cn-spin var(--dur, 30s) linear var(--delay, 0s) infinite reverse;
+}
+.cn-field.is-born .cn-cases {
+    animation: cn-spin 70s linear infinite;
+}
+.cn-field.is-paused .cn-track,
+.cn-field.is-paused .cn-counter,
+.cn-field.is-paused .cn-cases {
+    animation-play-state: paused;
 }
 .cn-body {
     position: absolute; left: 0; top: 0;
@@ -375,8 +383,14 @@ html.rich-motion .cn-section.is-born .cn-field {
     width: calc(6.8 * var(--u)); height: calc(6.8 * var(--u));
     translate: -50% -50%; border-radius: 9999px; background: var(--ink);
 }
-.cn-cases { pointer-events: none; }
-.cn-cases-text { fill: var(--ink); opacity: 0.36; font-size: 8.5px; font-weight: 400; letter-spacing: 0.03em; }
+.cn-guest {
+    position: absolute; left: 0; top: 0;
+    width: calc(12 * var(--u)); height: calc(12 * var(--u));
+    translate: -50% -50%; border-radius: 9999px; background: var(--ember);
+    opacity: 0; transition: opacity 0.3s ease, background-color 0.35s ease;
+}
+.cn-guest.is-in { opacity: 1; }
+.cn-cases { transform-origin: 50% 50%; pointer-events: none; }
 .cn-center {
     --cn-c: clamp(124px, 16vh, 144px);
     width: var(--cn-c); height: var(--cn-c);
@@ -401,11 +415,13 @@ html.rich-motion .cn-section.is-born .cn-center { opacity: 1; transition: transf
 }
 .cn-center a { pointer-events: none; }
 .cn-center:hover a, .cn-center:focus-within a, .cn-center.is-open a { pointer-events: auto; }
-.cn-dot { transition: opacity 0.2s ease; }
+.cn-dot { transition: opacity 0.2s ease, background-color 0.35s ease; }
+.cn-dot.is-away { opacity: 0; }
+.cn-fly { position: fixed; left: 0; top: 0; z-index: 3; border-radius: 50%; background: var(--ember); pointer-events: none; opacity: 0; }
+.cn-fly.is-flying { opacity: 1; }
 @media (max-width: 767px) {
     .cn-sticky { position: relative; height: 108vw; }
     .cn-field { --cn-d: 76vw; }
-    .cn-cases-text { opacity: 0.24; font-size: 7.5px; }
     .cn-flow { position: relative; height: auto; margin-top: 0; padding-top: 1.5rem; }
     .cn-veil { display: none; }
 }

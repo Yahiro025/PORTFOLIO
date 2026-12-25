@@ -298,19 +298,19 @@ export const Effects: FC = (): ReactNode => {
         }
         document.addEventListener('click', onClick)
 
-        // Adaptive downgrade: if a device still hits sustained severe long tasks after initial load,
+        // Adaptive downgrade: if a device still hits sustained severe long tasks after intro settles,
         // switch CSS animations off automatically without probing WebGL synchronously at startup.
         let perfObserver: PerformanceObserver | null = null
         if (!lowPower && !reduced && typeof PerformanceObserver !== 'undefined') {
             let slowStreak = 0
-            const armedAt = performance.now() + 2000
+            const armedAt = performance.now() + 3500
             try {
                 perfObserver = new PerformanceObserver(list => {
                     for (const entry of list.getEntries()) {
                         if (entry.startTime < armedAt) continue
-                        if (entry.duration >= 180) {
+                        if (entry.duration >= 300) {
                             slowStreak += 1
-                            if (slowStreak >= 5) {
+                            if (slowStreak >= 8) {
                                 root.classList.add('low-power')
                                 perfObserver?.disconnect()
                                 perfObserver = null
