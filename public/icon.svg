@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#0e0e0d"/><path d="M14.5 11v24.5" fill="none" stroke="#eeebe4" stroke-width="8" stroke-linecap="round"/><circle cx="32" cy="35.5" r="17.5" fill="none" stroke="#eeebe4" stroke-width="8"/><circle cx="32" cy="35.5" r="8" fill="#ff5b2e"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+    <title>Bennett Payoyo — BP</title>
+    <path fill="#ff5b2e" d="M4 4h31c13 0 21 6 21 15 0 6-3 10-8 12 7 2 12 7 12 14 0 9-8 15-20 15H4Z"/>
+    <path fill="#0e0e0d" d="M16 52V12h18a12 12 0 1 1 0 24h-6v3c0 7-5 12-12 13ZM26 52c7-3 7-11 14-11a5.5 5.5 0 0 1 0 11Z"/>
+    <circle fill="#eeebe4" cx="34" cy="24" r="6.5"/>
+</svg>
