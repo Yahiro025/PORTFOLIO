@@ -49,6 +49,12 @@ interface PortfolioItemBase {
     summary: string
 }
 
+export interface ProjectAward {
+    placement: string
+    organizer: string
+    event: string
+}
+
 export interface ProjectItem extends PortfolioItemBase {
     kind: 'project'
     sourceUrl?: string
@@ -58,7 +64,7 @@ export interface ProjectItem extends PortfolioItemBase {
     stack: string[]
     highlights: string[]
     role?: string
-    result?: string
+    awards?: ProjectAward[]
 }
 
 export interface OpenSourcePullRequest {

@@ -600,7 +600,10 @@ export const projects: ProjectItem[] = [
             'Gemini product recognition and store-claim review summaries'
         ],
         role: 'Backend developer',
-        result: '1st Runner-Up, GDG on Campus PUP SparkFest · Top 20, CrypTita Plays Builder Showcase'
+        awards: [
+            { placement: '1st Runner-Up', organizer: 'GDG on Campus PUP', event: 'SparkFest Hackathon' },
+            { placement: 'Top 20 Finalist', organizer: 'CrypTita Plays', event: 'Builder Showcase' }
+        ]
     },
     {
         id: 'bikol-dictionary',

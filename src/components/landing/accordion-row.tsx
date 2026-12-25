@@ -2,8 +2,9 @@ import type { ReactNode } from 'react'
 import type { ProjectItem } from '@/types'
 
 import { memo } from 'react'
-import { ArrowUpRight, Plus, Trophy } from 'lucide-react'
+import { ArrowUpRight, Plus } from 'lucide-react'
 
+import { ProjectAwards } from '@/components/landing/project-awards'
 import { cn } from '@/lib/utils'
 
 // Intrinsic sizes of the five WebP posters are supplied by the index that renders them.
@@ -70,12 +71,7 @@ export const AccordionRow = memo(({ project, index, open, posterSize, onToggle, 
                             />
                         )}
                         <div className={cn('flex flex-col gap-6', project.posterUrl ? 'md:col-span-5 md:col-start-8' : 'md:col-span-7')}>
-                            {project.result && (
-                                <p className='inline-flex w-fit items-center gap-2 rounded-full bg-ember/12 px-3.5 py-1.5 text-small text-ember'>
-                                    <Trophy className='size-4 shrink-0' aria-hidden />
-                                    {project.result}
-                                </p>
-                            )}
+                            {project.awards?.length ? <ProjectAwards awards={project.awards} /> : null}
                             <p className='text-lead leading-relaxed'>{project.summary}</p>
                             <ul className='flex flex-col gap-2.5 text-body leading-relaxed text-muted-ink'>
                                 {project.highlights.map(item => (
