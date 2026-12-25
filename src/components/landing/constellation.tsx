@@ -9,7 +9,7 @@ import { ArrowRight, BellRing } from 'lucide-react'
 import { cn, formatStars } from '@/lib/utils'
 import { addLoop } from '@/lib/frame'
 import { useRangeObserver } from '@/lib/hooks'
-import { finePointer, richMotion } from '@/lib/motion'
+import { finePointer, isLowPowerDevice, prefersReducedMotion, richMotion } from '@/lib/motion'
 import { centerReducer } from '@/lib/physics'
 import { pickFeatured } from '@/lib/featured'
 import { FEATURED_PULL_REQUESTS } from '@/constants/client'
@@ -96,20 +96,30 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
     const centerRef = useRef<HTMLDivElement>(null)
     const bornRef = useRef({ top: 0, rich: false, viewport: 0, born: false, inView: false })
 
-    // Orbits run ONLY on capable desktop while this section is actually on screen and born.
+    // Orbits run on desktop once born and on mobile while visible (always paused off-screen or in low-power).
     useEffect(() => {
         const section = sectionRef.current
         const field = fieldRef.current
         if (!section || !field) return
         const isRich = richMotion()
+        const staticMode = prefersReducedMotion() || isLowPowerDevice()
         bornRef.current.rich = isRich
 
         if (!isRich) {
             bornRef.current.born = true
             section.classList.add('is-born')
-            field.classList.add('is-born', 'is-paused')
+            field.classList.add('is-born')
+            if (staticMode) {
+                field.classList.add('is-paused')
 
-            return
+                return
+            }
+            const visibility = new IntersectionObserver(([entry]) => {
+                field.classList.toggle('is-paused', !entry.isIntersecting)
+            })
+            visibility.observe(section)
+
+            return () => visibility.disconnect()
         }
 
         const syncPause = () => {

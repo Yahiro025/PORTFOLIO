@@ -6,8 +6,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUpRight, ChevronRight, X } from 'lucide-react'
 
 import { cn, joinNames } from '@/lib/utils'
+import { addLoop } from '@/lib/frame'
 import { useRangeObserver } from '@/lib/hooks'
-import { prefersReducedMotion, richMotion } from '@/lib/motion'
+import { isLowPowerDevice, prefersReducedMotion, richMotion } from '@/lib/motion'
+import { curveAt } from '@/lib/physics'
 import { ORBIT_CARDS, projects } from '@/constants/client'
 
 interface Caption {
@@ -115,6 +117,7 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
     const [focused, setFocused] = useState<OrbitCard | null>(null)
     const [slide, setSlide] = useState(0)
     const wrapRef = useRef<HTMLDivElement>(null)
+    const curveRef = useRef<SVGPathElement>(null)
     const stageRef = useRef<HTMLDivElement>(null)
     const floodRef = useRef<HTMLElement>(null)
     const discRef = useRef<HTMLDivElement>(null)
@@ -122,6 +125,7 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
     const ringFieldRef = useRef<HTMLDivElement>(null)
     const ringElRef = useRef<HTMLDivElement>(null)
     const ringSpinRef = useRef<HTMLDivElement>(null)
+    const satRef = useRef<HTMLElement>(null)
     const layerRef = useRef<HTMLDivElement>(null)
     const worldRef = useRef<HTMLDivElement>(null)
     const hintRef = useRef<HTMLDivElement>(null)
@@ -168,6 +172,150 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         observer.observe(flood)
 
         return () => observer.disconnect()
+    }, [])
+
+    // The flood's top edge lands like jelly on both desktop and mobile, then stops its RAF loop.
+    useEffect(() => {
+        const path = curveRef.current
+        if (!path) return
+        const render = (v: number) => path.setAttribute('d', `M0,160 L0,0 Q500,${v.toFixed(1)} 1000,0 L1000,160 Z`)
+        render(0)
+        if (prefersReducedMotion() || isLowPowerDevice()) return
+        let t = 0
+        let dir = 0
+        let dt = 0
+        let last = 0
+        let stop: (() => void) | null = null
+        const job: FrameJob = {
+            read: () => {
+                const now = performance.now()
+                dt = last ? Math.min(0.05, Math.max(0, (now - last) / 1000)) : 1 / 60
+                last = now
+            },
+            write: () => {
+                t = Math.max(0, Math.min(1.3, t + dir * dt))
+                render(curveAt(t))
+                if ((dir > 0 && t >= 1.3) || (dir < 0 && t <= 0)) {
+                    stop?.()
+                    stop = null
+                    dir = 0
+                    last = 0
+                }
+            }
+        }
+        const go = (next: 1 | -1) => {
+            if (next > 0 && t >= 1.3 && dir >= 0) return
+            if (next < 0 && t <= 0 && dir <= 0) return
+            dir = next
+            if (!stop) {
+                last = 0
+                stop = addLoop(job)
+            }
+        }
+        const observer = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting) go(1)
+            else if (entry.boundingClientRect.top > 0) go(-1)
+            else if (stop) {
+                stop()
+                stop = null
+                t = 1.3
+                dir = 0
+                last = 0
+                render(0)
+            }
+        }, { rootMargin: '0px 0px -15% 0px' })
+        observer.observe(path.ownerSVGElement ?? path)
+
+        return () => {
+            observer.disconnect()
+            stop?.()
+        }
+    }, [])
+
+    // The ring's satellite leans toward the cursor on fine pointers, stopping once settled.
+    useEffect(() => {
+        const sat = satRef.current
+        const flood = floodRef.current
+        if (!sat || !flood || !window.matchMedia('(pointer: fine)').matches) return
+        if (prefersReducedMotion() || isLowPowerDevice()) return
+        const NEAR = 260
+        const FORCE = 0.95
+        const MAX = 80
+        let px = 0
+        let py = 0
+        let inside = false
+        let floodInView = false
+        let x = 0
+        let y = 0
+        let rect: DOMRect | null = null
+        let stop: (() => void) | null = null
+        const job: FrameJob = {
+            read: () => {
+                rect = sat.getBoundingClientRect()
+            },
+            write: () => {
+                if (!rect) return
+                const onScreen = rect.bottom > 0 && rect.top < window.innerHeight && rect.width > 0
+                const restX = rect.left + rect.width / 2 - x
+                const restY = rect.top + rect.height / 2 - y
+                let tx = 0
+                let ty = 0
+                if (inside && onScreen) {
+                    const dx = px - restX
+                    const dy = py - restY
+                    const d = Math.hypot(dx, dy)
+                    if (d > 0.5 && d < NEAR) {
+                        const reach = Math.min(d * FORCE * (1 - d / NEAR), MAX)
+                        tx = dx / d * reach
+                        ty = dy / d * reach
+                    }
+                }
+                const k = tx || ty ? 0.055 : 0.018
+                x += (tx - x) * k
+                y += (ty - y) * k
+                const strength = Math.min(1, Math.hypot(x, y) / (FORCE * NEAR / 4))
+                sat.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`
+                sat.style.scale = (1 + strength * 0.12).toFixed(3)
+                if (!(inside && onScreen) && Math.hypot(x, y) <= 0.3) {
+                    stop?.()
+                    stop = null
+                }
+            }
+        }
+        const wake = () => {
+            if (!stop) stop = addLoop(job)
+        }
+        const floodObserver = new IntersectionObserver(([entry]) => {
+            floodInView = entry.isIntersecting
+            if (!floodInView) inside = false
+        })
+        floodObserver.observe(flood)
+        const onMove = (event: PointerEvent) => {
+            px = event.clientX
+            py = event.clientY
+            inside = true
+            floodInView = true
+            wake()
+        }
+        const onLeave = () => {
+            inside = false
+        }
+        const onScroll = () => {
+            if (inside && floodInView) wake()
+        }
+        flood.addEventListener('pointermove', onMove, { passive: true })
+        flood.addEventListener('pointerleave', onLeave)
+        window.addEventListener('scroll', onScroll, { passive: true })
+
+        return () => {
+            stop?.()
+            floodObserver.disconnect()
+            flood.removeEventListener('pointermove', onMove)
+            flood.removeEventListener('pointerleave', onLeave)
+            window.removeEventListener('scroll', onScroll)
+            sat.style.translate = ''
+            sat.style.scale = ''
+        }
     }, [])
 
     // The focus overlay mounts after state changes; place it once it exists.
@@ -250,8 +398,8 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
     return (
         <>
             <div ref={wrapRef} id='manifest' className={cn('seq relative', rich && 'is-rich')}>
-                <svg aria-hidden viewBox='0 0 1000 160' preserveAspectRatio='none' className='seq-curve relative z-[3] -mt-px block h-[10vh] w-full overflow-visible'>
-                    <path d='M0,160 L0,48 Q500,0 1000,48 L1000,160 Z' className='fill-[var(--ember)]' />
+                <svg aria-hidden viewBox='0 0 1000 160' preserveAspectRatio='none' className='seq-curve relative z-[3] -my-px block h-[12vh] w-full overflow-visible'>
+                    <path ref={curveRef} d='M0,160 L0,0 Q500,0 1000,0 L1000,160 Z' className='fill-[var(--ember)]' />
                 </svg>
 
                 <div ref={stageRef} data-tone='ember' className='seq-stage relative'>
@@ -266,7 +414,7 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                             <div ref={ringElRef} className='mf-ring' />
                             <div ref={ringSpinRef} className='mf-ring-spin'>
                                 <div className='mf-ring-track'>
-                                    <i className='mf-sat' />
+                                    <i ref={satRef} className='mf-sat' />
                                 </div>
                             </div>
                         </div>

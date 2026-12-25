@@ -15,7 +15,7 @@ import {
 import { cn } from '@/lib/utils'
 import { addLoop } from '@/lib/frame'
 import { useManilaTime, useRangeObserver } from '@/lib/hooks'
-import { clamp01, richMotion } from '@/lib/motion'
+import { clamp01, isLowPowerDevice, prefersReducedMotion } from '@/lib/motion'
 import { orbPath, ORB_PATH } from '@/lib/physics'
 import { CONTACT } from '@/constants/client'
 
@@ -53,7 +53,7 @@ export const Finale: FC = (): ReactNode => {
         const ring = ringRef.current
         const orb = orbRef.current
         if (!wrap || !arc || !ring || !orb) return
-        const rich = richMotion()
+        const staticMode = prefersReducedMotion() || isLowPowerDevice()
         let vh = window.innerHeight
         let flightStart = 0
         let stopFlight: (() => void) | null = null
@@ -67,8 +67,8 @@ export const Finale: FC = (): ReactNode => {
             orb.classList.toggle('is-cta', g > 0.86)
         }
 
-        // Mobile and low-end devices render settled immediately with zero scroll-driven mutations.
-        if (!rich) {
+        // Reduced-motion and low-power devices render settled immediately with zero scroll-driven mutations.
+        if (staticMode) {
             arc.style.transform = 'scaleY(1)'
             ring.style.opacity = '1'
             ring.style.transform = 'scale(1)'

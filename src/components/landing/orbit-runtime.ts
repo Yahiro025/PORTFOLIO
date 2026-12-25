@@ -73,10 +73,10 @@ export interface OrbitStageElements {
 
 // Scroll choreography, as fractions of the pinned wrapper's travel.
 const ENTRY_DONE = 0.38
-const TEXT_GROW_START = 0.18
-const TEXT_GROW_MAX = 1.6
-const TEXT_TILT = 18
-const ENTRY_SCALE = 2.1
+const TEXT_GROW_START = 0.15
+const TEXT_GROW_MAX = 11
+const TEXT_TILT = 24
+const ENTRY_SCALE = 2.3
 const BUMP_END = 0.2
 const BUMP = 0.18
 const SUCK_END = 0.74
@@ -424,16 +424,16 @@ export const mountOrbitStage = (els: OrbitStageElements): (() => void) => {
 
         if (!closed || !wasClosed) {
             const grow = clamp01((progress - TEXT_GROW_START) / (1 - TEXT_GROW_START))
-            const eased = grow * grow
+            const eased = grow * grow * grow
             const scale = 1 + eased * TEXT_GROW_MAX
-            const fade = 1 - clamp01((progress - 0.85) / 0.15)
+            const fade = 1 - clamp01((progress - 0.94) / 0.06)
             const center = (rows.length - 1) / 2
             rows.forEach((row, i) => {
                 const d = center ? (i - center) / center : 0
                 row.style.transform = grow > 0
-                    ? `translate3d(0, ${((rowOffsets[i] ?? 0) * (scale - 1)).toFixed(1)}px, 0) scale(${scale.toFixed(3)}) rotateX(${(d * TEXT_TILT * eased).toFixed(1)}deg)`
+                    ? `translate3d(0, ${((rowOffsets[i] ?? 0) * (scale - 1)).toFixed(1)}px, 0) scale(${scale.toFixed(3)}) rotateX(${(d * TEXT_TILT * eased).toFixed(2)}deg)`
                     : ''
-                row.style.opacity = fade < 1 ? fade.toFixed(2) : ''
+                row.style.opacity = fade < 1 ? fade.toFixed(3) : ''
             })
 
             const ringT = clamp01((vh - rect.top) / (vh + FLOOD_MASK.start * (rect.height - vh)))
@@ -475,10 +475,11 @@ export const mountOrbitStage = (els: OrbitStageElements): (() => void) => {
         }
         if (toneChanged) window.dispatchEvent(new CustomEvent('gravity:tone'))
 
-        // Never mount or animate the 24-card sphere while completely occluded by the opaque manifesto.
-        if (progress > 0.12 && col < SUCK_END) ensureCards()
+        // Mount and animate the 24-card sphere right as the flood corners pull back,
+        // fading smoothly from 0 so cards never ghost over full-bleed copy or pop in abruptly.
+        if (progress > 0.04 && col < SUCK_END) ensureCards()
 
-        const shouldRun = rect.top < 80 && rect.bottom > -200 && progress > 0.22 && col < SUCK_END
+        const shouldRun = rect.top < 80 && rect.bottom > -200 && progress > 0.06 && col < SUCK_END
         if (shouldRun !== active) {
             active = shouldRun
             layer.classList.toggle('is-active', active)
@@ -502,16 +503,16 @@ export const mountOrbitStage = (els: OrbitStageElements): (() => void) => {
     const tick = () => {
         const now = performance.now()
         const engaged = focus.index !== null && focus.phase !== 'closing'
-        const isIdleSpin = !dragging && hovered === null && Math.abs(velY) <= 0.02 && Math.abs(velX) <= 0.02 && !engaged && focusAmt === 0
+        const col = floodCollapse(raw)
+        const isIdleSpin = raw >= ENTRY_DONE && col === 0 && !dragging && hovered === null && Math.abs(velY) <= 0.02 && Math.abs(velX) <= 0.02 && !engaged && focusAmt === 0
 
-        // Gentle idle auto-spin moves <0.4px per 33ms: run at 30fps instead of 60fps.
+        // Gentle idle auto-spin moves <0.4px per 33ms: run at 30fps while settled, 60fps during scroll/drag.
         if (isIdleSpin && idleSkip++ % 2 === 1) return
 
         const dt = lastFrame ? Math.min(0.06, (now - lastFrame) / 1000) : 1 / 60
         lastFrame = now
 
         const entry = easeOutCubic(clamp01(raw / ENTRY_DONE))
-        const col = floodCollapse(raw)
         let sphereFactor = 1
         cardFactor = 1
         if (col > 0) {
@@ -548,7 +549,8 @@ export const mountOrbitStage = (els: OrbitStageElements): (() => void) => {
             }
             rotX = Math.max(-40, Math.min(50, rotX))
 
-            const dim = 1 - (1 - FOCUS_DIM) * easeInOutCubic(focusAmt)
+            const entryFade = clamp01((floodProgress(raw) - 0.06) / 0.22)
+            const dim = (1 - (1 - FOCUS_DIM) * easeInOutCubic(focusAmt)) * entryFade
             for (let i = 0; i < cards.length; i++) {
                 const card = cards[i]
                 const p = projectOrbitCard(card.dir, radius, rotX, rotY, perspective, vw, vh)

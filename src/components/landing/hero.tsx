@@ -12,7 +12,8 @@ import {
     clamp01,
     isLowPowerDevice,
     prefersReducedMotion,
-    richMotion
+    smoothstep,
+    splitChars
 } from '@/lib/motion'
 import { satelliteEnvelope, stepSatellite } from '@/lib/physics'
 import { joinNames } from '@/lib/utils'
@@ -55,7 +56,9 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
     const labelRefs = useRef<(SVGTextElement | null)[]>([])
     const attractorRef = useRef<SVGCircleElement>(null)
     const taglineRef = useRef<HTMLParagraphElement>(null)
-    const lockupRef = useRef<HTMLDivElement>(null)
+    const nameRef = useRef<HTMLSpanElement>(null)
+    const proofRef = useRef<HTMLParagraphElement>(null)
+    const heroFadeRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
         const hero = heroRef.current
@@ -69,7 +72,6 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         const root = document.documentElement
         const reduced = prefersReducedMotion()
         const staticMode = reduced || isLowPowerDevice()
-        const rich = richMotion()
         const small = makeSatellite(SMALL_ANGLE, 0)
         const ring = makeSatellite(RING_ANGLE, 0.5)
 
@@ -88,6 +90,8 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         let clickAt: number | null = null
         let attractor = { x: 0, y: 0 }
         let clicked = false
+        let introDone = staticMode
+        let introPending = !staticMode
         let stopLoop: (() => void) | null = null
         let last = 0
         let frameTick = 0
@@ -100,7 +104,7 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         const home = (s: Satellite) => ({ x: cx + s.homeR * Math.cos(s.homeA), y: cy + s.homeR * Math.sin(s.homeA) })
 
         const updateHint = () => {
-            root.classList.toggle('hint-live', !clicked && inView && !staticMode && window.scrollY <= DOCK_AT)
+            root.classList.toggle('hint-live', introDone && !clicked && inView && !staticMode && window.scrollY <= DOCK_AT)
         }
 
         const guideHidden = [true, true]
@@ -201,6 +205,18 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
 
         const frame = () => {
             layout()
+            if (introPending && width > 0) {
+                introPending = false
+                const intro = (s: Satellite, offset: number, apo: number, peri: number) => {
+                    s.resting = false
+                    s.theta = s.homeA - offset
+                    s.apo = apo
+                    s.peri = peri
+                    s.apoAng = s.theta
+                }
+                intro(small, 4.0, 1500 * unit, 500 * unit)
+                intro(ring, 4.6, 1650 * unit, 600 * unit)
+            }
             const now = performance.now()
             const dt = last ? Math.min(0.033, (now - last) / 1000) : 1 / 60
             last = now
@@ -228,6 +244,10 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             }
             paint(env, frameTick % 4 === 0)
 
+            if (!introDone && small.resting && ring.resting) {
+                introDone = true
+                updateHint()
+            }
             if (small.resting && ring.resting && env === 0) {
                 stopLoop?.()
                 stopLoop = null
@@ -250,15 +270,27 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             wake()
         }
 
+        // The name dissolves letter by letter, right to left, while the portrait parallaxes on both desktop and mobile.
+        let nameChars: HTMLSpanElement[] = []
+        let nameSplit = false
+        const ensureNameChars = () => {
+            if (nameSplit || !nameRef.current) return
+            nameSplit = true
+            const existing = nameRef.current.querySelectorAll<HTMLSpanElement>('.dissolve')
+            nameChars = existing.length ? Array.from(existing) : splitChars(nameRef.current, 'dissolve')
+        }
         const portrait = hero.querySelector<HTMLElement>('.hero-portrait')
         let wasScrolled = root.classList.contains('is-scrolled')
         let viewY = 0
+        let viewW = window.innerWidth
         let viewH = window.innerHeight
+        let lastP = -1
         let lastY = -1
 
         const scrollJob: FrameJob = {
             read: () => {
                 viewY = window.scrollY
+                viewW = window.innerWidth
                 viewH = window.innerHeight
             },
             write: () => {
@@ -268,17 +300,37 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                     root.classList.toggle('is-scrolled', nextScrolled)
                     updateHint()
                 }
-                if (!rich || !inView) return
-                if (viewY === lastY) return
-                lastY = viewY
-                const p = clamp01(viewY / Math.max(1, viewH * 0.65))
-                const fade = (1 - clamp01(p * 1.35)).toFixed(2)
-                if (lockupRef.current && lockupRef.current.style.opacity !== fade) lockupRef.current.style.opacity = fade
-                if (taglineRef.current && taglineRef.current.style.opacity !== fade) taglineRef.current.style.opacity = fade
-                if (portrait) {
-                    const offset = Math.min(viewY, viewH * 1.1) * 0.35
-                    portrait.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`
+                if (staticMode) return
+                if (viewY > viewH * 1.4 && lastY > viewH * 1.4) {
+                    lastY = viewY
+                    return
                 }
+                if (viewY > 0) ensureNameChars()
+                const distance = Math.max(1, Math.min(viewW, viewH) * 0.7)
+                const p = clamp01(viewY / distance)
+                if (p !== lastP) {
+                    lastP = p
+                    const n = nameChars.length
+                    const WINDOW = 9
+                    const span = WINDOW / (n + WINDOW)
+                    for (let i = 0; i < n; i++) {
+                        const a = clamp01((p - (n - 1 - i) / (n + WINDOW)) / span)
+                        const opacity = (1 - smoothstep(a)).toFixed(2)
+                        if (nameChars[i].style.opacity !== opacity) nameChars[i].style.opacity = opacity
+                    }
+                    const proofFade = (1 - clamp01(p * 1.4)).toFixed(2)
+                    if (proofRef.current && proofRef.current.style.opacity !== proofFade) proofRef.current.style.opacity = proofFade
+                    const restFade = (1 - clamp01(p * 1.6)).toFixed(2)
+                    if (heroFadeRef.current && heroFadeRef.current.style.opacity !== restFade) heroFadeRef.current.style.opacity = restFade
+                    const tagFade = (1 - clamp01(p * 2)).toFixed(2)
+                    if (taglineRef.current && taglineRef.current.style.opacity !== tagFade) taglineRef.current.style.opacity = tagFade
+                }
+                if (portrait && viewY !== lastY && (viewY < viewH * 1.3 || lastY < viewH * 1.3)) {
+                    const q = clamp01(viewY / Math.max(1, viewH))
+                    const clampedY = Math.min(viewY, viewH * 1.3)
+                    portrait.style.transform = `translate3d(0, ${(clampedY * 0.62).toFixed(1)}px, 0) scale(${(1 + q * 0.16).toFixed(4)})`
+                }
+                lastY = viewY
             }
         }
         const onScroll = () => {
@@ -324,7 +376,11 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         }
         scheduleLayout()
         onScroll()
-        const hintTimer = staticMode ? 0 : window.setTimeout(updateHint, 600)
+        if (!staticMode) wake()
+        const hintTimer = staticMode ? 0 : window.setTimeout(() => {
+            introDone = true
+            updateHint()
+        }, 2400)
 
         const offscreen = new IntersectionObserver(([entry]) => {
             inView = entry.isIntersecting
@@ -333,6 +389,8 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                 stopLoop()
                 stopLoop = null
                 last = 0
+            } else if (inView && (!small.resting || !ring.resting)) {
+                wake()
             }
             updateHint()
         })
@@ -359,7 +417,9 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             stopLoop = null
             pendingClick = null
             clickPoint = null
-            if (lockupRef.current) lockupRef.current.style.opacity = ''
+            nameChars.forEach(char => { char.style.opacity = '' })
+            if (proofRef.current) proofRef.current.style.opacity = ''
+            if (heroFadeRef.current) heroFadeRef.current.style.opacity = ''
             if (taglineRef.current) taglineRef.current.style.opacity = ''
             if (portrait) portrait.style.transform = ''
             root.classList.remove('hint-live')
@@ -402,14 +462,14 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                 backend · systems · open source
             </p>
 
-            <div ref={lockupRef} className='hero-lockup relative z-20 mt-auto flex cursor-auto flex-col gap-4 bg-[linear-gradient(to_top,var(--ink)_60%,transparent)] px-5 pb-24 pt-24 sm:px-10 md:max-w-[26rem] md:bg-none md:pb-24 md:pt-0'>
+            <div className='hero-lockup relative z-20 mt-auto flex cursor-auto flex-col gap-4 bg-[linear-gradient(to_top,var(--ink)_60%,transparent)] px-5 pb-24 pt-24 sm:px-10 md:max-w-[26rem] md:bg-none md:pb-24 md:pt-0'>
                 <h1 className='text-title font-semibold tracking-[-0.02em]'>
-                    Bennett Payoyo
+                    <span ref={nameRef}>Bennett Payoyo</span>
                 </h1>
-                <p className='text-body text-muted-ink'>
+                <p ref={proofRef} className='text-body text-muted-ink'>
                     {proof}
                 </p>
-                <div className='hero-fade flex flex-col gap-4'>
+                <div ref={heroFadeRef} className='hero-fade flex flex-col gap-4'>
                     <p className='flex items-center gap-2.5 text-small text-bone'>
                         <span className='pulse-dot size-2 shrink-0 rounded-full bg-ember' />
                         Open to internships and freelance work

@@ -277,7 +277,7 @@ html.js-motion .is-struck .mf-underline::after { transform: scaleX(1); transitio
 }
 .mf-ring-spin { position: absolute; inset: 0; }
 .mf-ring-track { position: absolute; inset: 0; }
-html.rich-motion .seq-flood:not(.is-offscreen) .mf-ring-track { animation: cn-spin 26s linear infinite; }
+.seq-flood:not(.is-offscreen) .mf-ring-track { animation: cn-spin 26s linear infinite; }
 .mf-sat {
     position: absolute; left: 50%; top: calc(var(--ring-d) * -0.06);
     width: clamp(10px, 1.65vmin, 22px); aspect-ratio: 1;
@@ -348,10 +348,10 @@ html.rich-motion .cn-section.is-born .cn-field {
     transform-origin: 0 0;
     transform: rotate(calc(var(--a, 0deg) * -1));
 }
-html.rich-motion .cn-field:not(.is-paused) .cn-track {
+.cn-field:not(.is-paused) .cn-track {
     animation: cn-spin var(--dur, 30s) linear var(--delay, 0s) infinite;
 }
-html.rich-motion .cn-field:not(.is-paused) .cn-counter {
+.cn-field:not(.is-paused) .cn-counter {
     animation: cn-spin var(--dur, 30s) linear var(--delay, 0s) infinite reverse;
 }
 .cn-body {
@@ -502,16 +502,13 @@ html.rich-motion .cn-section.is-born .cn-row:nth-child(6) { transition-delay: 15
     transition: background-color 0.35s ease, scale 0.3s ease;
 }
 .finale-orb.is-front { z-index: 3; }
-.finale-orb span { font-size: calc(var(--orb-base) * 0.32); line-height: 1.04; opacity: 0; }
-html.rich-motion .finale-orb span { transition: opacity 0.4s ease; }
+.finale-orb span { font-size: calc(var(--orb-base) * 0.32); line-height: 1.04; opacity: 0; transition: opacity 0.4s ease; }
 .finale-orb em { font-style: normal; font-weight: 700; font-size: 1.2em; }
 .finale-orb.is-cta span { opacity: 1; }
 .finale-orb::before, .finale-orb::after {
     content: ''; position: absolute; border-radius: 50%; border: 1.5px solid var(--ink);
-    opacity: 0; pointer-events: none;
+    opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
 }
-html.rich-motion .finale-orb::before,
-html.rich-motion .finale-orb::after { transition: opacity 0.3s ease; }
 .finale-orb::after { inset: -19%; }
 .finale-orb::before { inset: -30%; }
 .finale-orb.is-cta::before, .finale-orb.is-cta::after { opacity: 0.3; }
@@ -575,7 +572,6 @@ html.is-scrolled #dock-target { width: 44px; margin-right: 0; }
 .site-footer.is-end .site-footer-tick i,
 .seq-flood.is-offscreen .mf-ring-track,
 .is-offscreen .pulse-dot::after { animation-play-state: paused; }
-html:not(.rich-motion) .site-footer-tick i { animation: none; opacity: 0.6; transform: translateY(40px); }
 
 /* Lean mode for low-power or no-hardware-GPU devices. */
 html.low-power { scroll-behavior: auto; }
@@ -598,6 +594,9 @@ html.low-power .rise,
 html.low-power .mf-strike::after,
 html.low-power .mf-underline::after,
 html.low-power .bio-underline::after,
+html.low-power .finale-orb span,
+html.low-power .finale-orb::before,
+html.low-power .finale-orb::after,
 html.low-power .site-footer { transition: none !important; }
 html.low-power .site-footer.is-visible { background: var(--ink); color: var(--bone); }
 html.low-power .site-footer.is-end.is-visible { background: var(--bone); color: var(--ink); }
