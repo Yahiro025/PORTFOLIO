@@ -143,16 +143,20 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
 
     useEffect(() => setRich(richMotion()), [])
 
-    // Words rise, the strike and underline draw: once, on entry, in both modes.
+    // Words rise, the strike and underline draw on entry, and reset when scrolled back above.
     useEffect(() => {
         const manifest = manifestRef.current
         if (!manifest) return
         let strikeTimer = 0
         const observer = new IntersectionObserver(([entry]) => {
-            if (!entry.isIntersecting) return
-            manifest.classList.add('is-risen')
-            strikeTimer = window.setTimeout(() => manifest.classList.add('is-struck'), 600)
-            observer.disconnect()
+            if (entry.isIntersecting) {
+                window.clearTimeout(strikeTimer)
+                manifest.classList.add('is-risen')
+                strikeTimer = window.setTimeout(() => manifest.classList.add('is-struck'), 600)
+            } else if (entry.boundingClientRect.top > 0) {
+                window.clearTimeout(strikeTimer)
+                manifest.classList.remove('is-risen', 'is-struck')
+            }
         }, { rootMargin: '0px 0px -25% 0px' })
         observer.observe(manifest)
 
