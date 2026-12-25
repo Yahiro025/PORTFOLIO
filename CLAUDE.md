@@ -32,7 +32,7 @@ If a user's request genuinely requires changing any of the protected entries, st
 - **Runtime:** React 19
 - **Styling:** Tailwind CSS v4
 - **Icons:** lucide-react
-- **Animation:** Lenis (`lenis`) for smooth scrolling; Web Animations API for motion.
+- **Animation:** Native browser scrolling; CSS transforms and Web Animations API for motion.
 - **Class utilities:** `cn()` in `@/lib/utils` (no external dependencies)
 - **Language:** TypeScript
 

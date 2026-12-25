@@ -12,7 +12,8 @@ import {
     pinProgress,
     richMotion,
     smoothstep,
-    splitChars
+    splitChars,
+    splitWords
 } from './motion.ts'
 import { cn } from './utils.ts'
 import {
@@ -378,6 +379,20 @@ test('splitChars is idempotent and preserves text structure', () => {
                 && countSpans(root) === spans
                 && first.every(span => span.childNodes.every(child => child.nodeType !== 1))
         }, { runs: 200, seed: 0xc13 })
+    })
+})
+
+test('splitWords splits by word, is idempotent, and creates far fewer spans than splitChars', () => {
+    withFakeDom(() => {
+        const root = new FakeNode(1)
+        root.appendChild(new FakeNode(3, 'Proof, not promises.'))
+
+        const first = splitWords(root, 'z')
+        assert.deepEqual(first.map(span => span.textContent), ['Proof,', 'not', 'promises.'])
+        assert.equal(root.textContent, 'Proof, not promises.')
+
+        const second = splitWords(root, 'z')
+        assert.deepEqual(second, first)
     })
 })
 

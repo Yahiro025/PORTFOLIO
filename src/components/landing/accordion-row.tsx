@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { ProjectItem } from '@/types'
 
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { ArrowUpRight, Plus } from 'lucide-react'
 
 import { ProjectAwards } from '@/components/landing/project-awards'
@@ -18,6 +18,9 @@ interface AccordionRowProps {
 }
 
 export const AccordionRow = memo(({ project, index, open, posterSize, onToggle, onHover }: AccordionRowProps): ReactNode => {
+    const [seen, setSeen] = useState(open)
+    if (open && !seen) setSeen(true)
+
     return (
         <li className='border-b border-ink-line'>
             <h3>
@@ -60,15 +63,23 @@ export const AccordionRow = memo(({ project, index, open, posterSize, onToggle, 
                 <div>
                     <div className='grid gap-8 pb-12 md:grid-cols-12 md:gap-10'>
                         {project.posterUrl && (
-                            <img
-                                src={project.posterUrl}
-                                alt={`${project.title} interface`}
-                                width={posterSize?.width}
-                                height={posterSize?.height}
-                                loading='lazy'
-                                decoding='async'
-                                className='max-h-[72svh] h-auto w-full rounded-[14px] object-cover object-top md:col-span-6'
-                            />
+                            seen ? (
+                                <img
+                                    src={project.posterUrl}
+                                    alt={`${project.title} interface`}
+                                    width={posterSize?.width}
+                                    height={posterSize?.height}
+                                    loading='lazy'
+                                    decoding='async'
+                                    className='max-h-[72svh] h-auto w-full rounded-[14px] object-cover object-top md:col-span-6'
+                                />
+                            ) : (
+                                <div
+                                    aria-hidden
+                                    style={posterSize ? { aspectRatio: `${posterSize.width} / ${posterSize.height}` } : undefined}
+                                    className='max-h-[72svh] w-full rounded-[14px] bg-ink-2 md:col-span-6'
+                                />
+                            )
                         )}
                         <div className={cn('flex flex-col gap-6', project.posterUrl ? 'md:col-span-5 md:col-start-8' : 'md:col-span-7')}>
                             {project.awards?.length ? <ProjectAwards awards={project.awards} /> : null}

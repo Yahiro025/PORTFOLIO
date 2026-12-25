@@ -16,7 +16,8 @@ import { Story } from '@/components/landing/story'
 import { WorkIndex } from '@/components/landing/work-index'
 import { loadGitHubSnapshot } from '@/lib/github'
 import { loadOpenSource } from '@/lib/open-source'
-import { openSource as curatedOpenSource, PORTRAIT } from '@/constants/folio'
+import { openSource as curatedOpenSource } from '@/constants/folio'
+import { PORTRAIT } from '@/constants/client'
 
 const Home: FC<HomeProps> = ({ github, openSource }): ReactNode => (
     <>
@@ -45,6 +46,8 @@ const Home: FC<HomeProps> = ({ github, openSource }): ReactNode => (
 
         <Effects />
         <SiteHeader />
+
+        <div id='top-sentinel' aria-hidden className='pointer-events-none absolute left-0 top-0 h-6 w-px' />
 
         <main id='main'>
             <Hero openSource={openSource} />

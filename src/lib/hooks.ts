@@ -1,6 +1,6 @@
 import type { RefObject } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { CONTACT } from '@/constants/folio'
+import { CONTACT } from '@/constants/client'
 import { requestFrame } from './frame'
 import type { FrameJob } from './frame'
 

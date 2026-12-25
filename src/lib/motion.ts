@@ -104,3 +104,41 @@ export const splitChars = (root: HTMLElement, className: string): HTMLSpanElemen
 
     return chars
 }
+
+// Splits text into per-word spans (far fewer DOM nodes than per-character spans).
+export const splitWords = (root: HTMLElement, className: string): HTMLSpanElement[] => {
+    const existing = Array.from(root.querySelectorAll<HTMLSpanElement>(`.${className}`))
+    if (existing.length) return existing
+
+    const words: HTMLSpanElement[] = []
+
+    const walk = (node: Node) => {
+        Array.from(node.childNodes).forEach(child => {
+            if (child.nodeType === Node.TEXT_NODE) {
+                const text = child.nodeValue ?? ''
+                const parts = text.split(/(\s+)/)
+                const fragment = document.createDocumentFragment()
+
+                for (const part of parts) {
+                    if (!part) continue
+                    if (/^\s+$/.test(part)) {
+                        fragment.appendChild(document.createTextNode(part))
+                        continue
+                    }
+                    const span = document.createElement('span')
+                    span.className = className
+                    span.textContent = part
+                    fragment.appendChild(span)
+                    words.push(span)
+                }
+                child.parentNode?.replaceChild(fragment, child)
+            } else if (child.nodeType === Node.ELEMENT_NODE) {
+                walk(child)
+            }
+        })
+    }
+
+    walk(root)
+
+    return words
+}

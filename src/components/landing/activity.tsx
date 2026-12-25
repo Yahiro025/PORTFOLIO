@@ -4,7 +4,7 @@ import type { GitHubSnapshot } from '@/types'
 import { useEffect, useRef } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 
-import { CONTACT } from '@/constants/folio'
+import { CONTACT } from '@/constants/client'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -97,7 +97,7 @@ export const Activity: FC<{ github: GitHubSnapshot }> = ({ github }): ReactNode 
 
             {days.length > 0 && (
                 <>
-                    <div ref={scrollerRef} role='region' aria-label='Contribution calendar' tabIndex={0} data-lenis-prevent className='no-scrollbar mt-14 overflow-x-auto'>
+                    <div ref={scrollerRef} role='region' aria-label='Contribution calendar' tabIndex={0} className='no-scrollbar mt-14 overflow-x-auto'>
                         <svg
                             role='img'
                             aria-label={`Contribution calendar: ${github.totalContributions} contributions in the last year`}

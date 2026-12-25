@@ -1,7 +1,7 @@
 import type { FC, ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
-import { PORTRAIT } from '@/constants/folio'
+import { PORTRAIT } from '@/constants/client'
 
 interface HeroPortraitProps {
     className?: string

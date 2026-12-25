@@ -6,7 +6,7 @@ import { ArrowUpRight } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { requestFrame } from '@/lib/frame'
-import { CONTACT } from '@/constants/folio'
+import { CONTACT } from '@/constants/client'
 
 export type Tone = 'ink' | 'bone' | 'ember'
 
@@ -30,17 +30,15 @@ export const SiteHeader: FC = (): ReactNode => {
         const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-tone]'))
         let bounds: SectionBound[] = []
         let boundsDirty = true
-        let lastSection = ''
-        let hasSection = false
         let lastTone = ''
         let current: HTMLElement | undefined
+        let resizeTimer = 0
 
         const refreshBounds = () => {
             const scrollY = window.scrollY
             bounds = sections.map(el => {
-                // Sticky sections (such as .seq-stage) stay pinned while their parent scrolls,
-                // so document bounds span from their static start to their parent's bottom.
-                if (getComputedStyle(el).position === 'sticky' && el.parentElement) {
+                // Sticky sequence stage spans from its static start to its parent's bottom.
+                if (el.classList.contains('seq-stage') && el.parentElement) {
                     const parentRect = el.parentElement.getBoundingClientRect()
                     const prevRect = el.previousElementSibling?.getBoundingClientRect()
 
@@ -75,14 +73,6 @@ export const SiteHeader: FC = (): ReactNode => {
                     document.documentElement.dataset.headerTone = nextTone
                     setTone(nextTone)
                 }
-                // Section identity survives stages with an empty id: fall back to the
-                // nearest ancestor id, then to an explicit data-section label.
-                const section = current.id || current.closest('[id]')?.id || current.dataset.section || ''
-                if (!hasSection || section !== lastSection) {
-                    if (hasSection) window.dispatchEvent(new Event('gravity:section'))
-                    lastSection = section
-                    hasSection = true
-                }
             }
         }
         let cancelFrame: (() => void) | null = null
@@ -98,13 +88,16 @@ export const SiteHeader: FC = (): ReactNode => {
         }
         const onScroll = schedule
         const onResize = () => {
-            boundsDirty = true
-            schedule()
+            window.clearTimeout(resizeTimer)
+            resizeTimer = window.setTimeout(() => {
+                boundsDirty = true
+                schedule()
+            }, 150)
         }
 
-        onResize()
+        schedule()
         window.addEventListener('scroll', onScroll, { passive: true })
-        window.addEventListener('resize', onResize)
+        window.addEventListener('resize', onResize, { passive: true })
 
         const main = document.getElementById('main')
         let observer: ResizeObserver | null = null
@@ -116,6 +109,7 @@ export const SiteHeader: FC = (): ReactNode => {
         return () => {
             window.removeEventListener('scroll', onScroll)
             window.removeEventListener('resize', onResize)
+            window.clearTimeout(resizeTimer)
             observer?.disconnect()
             cancelFrame?.()
         }
@@ -126,7 +120,7 @@ export const SiteHeader: FC = (): ReactNode => {
     return (
         <header
             className={cn(
-                'fixed inset-x-0 top-0 z-50 transition-colors duration-200',
+                'fixed inset-x-0 top-0 z-50 [contain:layout_style] transition-colors duration-150',
                 tone === 'ink' && 'bg-ink text-bone',
                 tone === 'bone' && 'bg-bone text-ink',
                 tone === 'ember' && 'bg-ember text-ink'
@@ -150,7 +144,7 @@ export const SiteHeader: FC = (): ReactNode => {
                     </span>
                     <span>
                         bennett payoyo
-                        <span className={cn('transition-colors duration-500', tone === 'bone' ? 'text-ink' : tone === 'ember' ? 'text-ink' : 'text-ember')}>.</span>
+                        <span className={cn('transition-colors duration-150', tone === 'bone' ? 'text-ink' : tone === 'ember' ? 'text-ink' : 'text-ember')}>.</span>
                     </span>
                 </a>
 

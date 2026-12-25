@@ -4,9 +4,9 @@ import type { CaptureState } from '@/lib/physics'
 
 import { useEffect, useRef } from 'react'
 
-import { addLoop, setBeforeFrame, wakeFrame } from '@/lib/frame'
-import { CAPTURE, advanceVirtualClock, createVirtualClock, stepCapture } from '@/lib/physics'
-import { finePointer, isLowPowerDevice, prefersReducedMotion, richMotion } from '@/lib/motion'
+import { addLoop } from '@/lib/frame'
+import { CAPTURE, stepCapture } from '@/lib/physics'
+import { isLowPowerDevice, prefersReducedMotion, richMotion } from '@/lib/motion'
 
 // Every click shifts the one accent body to the next colour; ink text stays legible on all three.
 const ACCENTS = [
@@ -18,30 +18,37 @@ const ACCENTS = [
 const INERTIA = 8
 const REST_MS = 420
 
-const distanceToRect = (rect: DOMRect, x: number, y: number) => {
-    const dx = Math.max(rect.left - x, 0, x - rect.right)
-    const dy = Math.max(rect.top - y, 0, y - rect.bottom)
+interface CachedRect {
+    el: HTMLElement
+    left: number
+    right: number
+    top: number
+    bottom: number
+    fixed: boolean
+}
+
+const distanceToBox = (box: CachedRect, scrollY: number, x: number, y: number): number => {
+    const top = box.fixed ? box.top : box.top - scrollY
+    const bottom = box.fixed ? box.bottom : box.bottom - scrollY
+    const dx = Math.max(box.left - x, 0, x - box.right)
+    const dy = Math.max(top - y, 0, y - bottom)
 
     return Math.hypot(dx, dy)
 }
 
-interface AccentBounds {
-    rect: DOMRect
-    clip: { cx: number; cy: number; radius: number } | null
-}
-
-// A trailing cursor body. Calls to action carry gravity: come close and the cursor is captured.
+// A trailing cursor body on capable desktop pointers. Calls to action carry gravity.
 const GravityCursor: FC = (): ReactNode => {
     const rootRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
         const root = rootRef.current
-        if (!root || !finePointer() || prefersReducedMotion() || isLowPowerDevice()) return
+        if (!root || !richMotion()) return
 
         let targetX = 0
         let targetY = 0
         let x = 0
         let y = 0
+        let scrollY = window.scrollY
         let known = false
         let well: HTMLElement | null = null
         let nearest: HTMLElement | null = null
@@ -54,6 +61,7 @@ const GravityCursor: FC = (): ReactNode => {
         let restDue = false
         let restTimer = 0
         let releaseTimer = 0
+        let resizeTimer = 0
         let releaseStartedAt = 0
         let lastStepAt = 0
         let live = false
@@ -62,41 +70,40 @@ const GravityCursor: FC = (): ReactNode => {
         let stop: (() => void) | null = null
         let capture: CaptureState = { captured: false, releaseMs: 0 }
 
-        // Wells are static nodes; accent membership changes as stages toggle tone classes.
-        // Cache viewport bounds and rebuild them only in scheduler reads after scroll/resize.
         const wells = Array.from(document.querySelectorAll<HTMLElement>('[data-gravity-well]'))
-        let wellBounds: { el: HTMLElement; rect: DOMRect }[] = []
-        let accentBounds: AccentBounds[] = []
+        let wellBounds: CachedRect[] = []
+        let accentBounds: CachedRect[] = []
 
-        const isVisible = (style: CSSStyleDeclaration): boolean =>
-            style.display !== 'none' && style.visibility !== 'hidden' && style.visibility !== 'collapse'
-
+        // Document-relative bounds refresh only on mount/resize, never during scrolling.
         const refreshBounds = () => {
             viewportWidth = window.innerWidth
+            scrollY = window.scrollY
             wellBounds = []
             for (const node of wells) {
-                // offsetParent is null for fixed targets, so test computed visibility plus size.
-                if (!isVisible(getComputedStyle(node))) continue
-                const rect = node.getBoundingClientRect()
-                if (rect.width === 0) continue
-                wellBounds.push({ el: node, rect })
-            }
-            // Re-query membership every refresh: a stage may add or remove tone-ember or hide.
-            accentBounds = []
-            for (const node of document.querySelectorAll<HTMLElement>('.tone-ember, [data-cursor-invert]')) {
-                const style = getComputedStyle(node)
-                if (!isVisible(style)) continue
-                const clipPath = style.clipPath
                 const rect = node.getBoundingClientRect()
                 if (rect.width === 0 || rect.height === 0) continue
-                // Parse only the exact px circle at the box centre. Unsupported clips and
-                // circles already covering the box keep the conservative rect behaviour.
-                const circle = /^circle\(\s*([0-9]*\.?[0-9]+)px\s+at\s+50%\s+50%\s*\)$/.exec(clipPath)
-                const radius = circle ? Number(circle[1]) : Number.NaN
-                const clip = Number.isFinite(radius) && radius < Math.hypot(rect.width, rect.height) / 2
-                    ? { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2, radius }
-                    : null
-                accentBounds.push({ rect, clip })
+                const fixed = node.closest('header') !== null
+                wellBounds.push({
+                    el: node,
+                    left: rect.left,
+                    right: rect.right,
+                    top: fixed ? rect.top : rect.top + scrollY,
+                    bottom: fixed ? rect.bottom : rect.bottom + scrollY,
+                    fixed
+                })
+            }
+            accentBounds = []
+            for (const node of document.querySelectorAll<HTMLElement>('[data-cursor-invert]')) {
+                const rect = node.getBoundingClientRect()
+                if (rect.width === 0 || rect.height === 0) continue
+                accentBounds.push({
+                    el: node,
+                    left: rect.left,
+                    right: rect.right,
+                    top: rect.top + scrollY,
+                    bottom: rect.bottom + scrollY,
+                    fixed: false
+                })
             }
             geometryDirty = false
         }
@@ -104,35 +111,29 @@ const GravityCursor: FC = (): ReactNode => {
         const job: FrameJob = {
             read: () => {
                 if (geometryDirty) refreshBounds()
+                scrollY = window.scrollY
                 nearest = null
                 nearestDistance = Infinity
                 currentDistance = Infinity
-                for (const bounds of wellBounds) {
-                    const distance = distanceToRect(bounds.rect, targetX, targetY)
+                for (const box of wellBounds) {
+                    const distance = distanceToBox(box, scrollY, targetX, targetY)
                     if (distance < nearestDistance) {
-                        nearest = bounds.el
+                        nearest = box.el
                         nearestDistance = distance
                     }
-                    if (bounds.el === well) currentDistance = distance
+                    if (box.el === well) currentDistance = distance
                 }
-                // Point-in-rect plus the flood disc when the target is circle-clipped.
-                onAccent = accentBounds.some(bounds => {
-                    const { rect, clip } = bounds
-                    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return false
-                    if (!clip) return true
-                    const dx = x - clip.cx
-                    const dy = y - clip.cy
-
-                    return dx * dx + dy * dy <= clip.radius * clip.radius
+                const headerTone = document.documentElement.dataset.headerTone
+                onAccent = (headerTone === 'ember' && y < 72) || accentBounds.some(box => {
+                    const top = box.top - scrollY
+                    const bottom = box.bottom - scrollY
+                    return x >= box.left && x <= box.right && y >= top && y <= bottom
                 })
             },
             write: () => {
                 const now = performance.now()
                 const dt = lastStepAt ? Math.min(0.05, (now - lastStepAt) / 1000) : 1 / 60
                 lastStepAt = now
-                // The hold is wall-clock. Anchor it when release starts so idle time before
-                // the pointer left cannot count, and pass residual elapsed time so one timer
-                // wake finishes it without a continuous RAF.
                 const pendingRelease = capture.captured
                     && currentDistance > CAPTURE.releasePx
                     && !(nearest && nearestDistance <= CAPTURE.capturePx)
@@ -160,7 +161,6 @@ const GravityCursor: FC = (): ReactNode => {
                     releaseTimer = 0
                 }
 
-                // Rest follows capture, so `well` is the body the cursor just settled on.
                 if (restDirty) {
                     restDirty = false
                     window.clearTimeout(restTimer)
@@ -180,11 +180,9 @@ const GravityCursor: FC = (): ReactNode => {
                     left = targetX > viewportWidth - 220
                 }
 
-                const settled = well
-                    ? wellBounds.find(bounds => bounds.el === well)
-                    : undefined
-                const tx = settled ? settled.rect.left + settled.rect.width / 2 : targetX
-                const ty = settled ? settled.rect.bottom + 16 : targetY
+                const settled = well ? wellBounds.find(box => box.el === well) : undefined
+                const tx = settled ? (settled.left + settled.right) / 2 : targetX
+                const ty = settled ? (settled.fixed ? settled.bottom : settled.bottom - scrollY) + 16 : targetY
                 const dx = tx - x
                 const dy = ty - y
                 const k = Math.min(1, dt * INERTIA)
@@ -236,29 +234,23 @@ const GravityCursor: FC = (): ReactNode => {
         }
 
         const onScroll = () => {
-            if (!known) return
-            geometryDirty = true
+            if (!known || !live) return
             wake()
         }
 
         const onResize = () => {
-            geometryDirty = true
-            wake()
+            window.clearTimeout(resizeTimer)
+            resizeTimer = window.setTimeout(() => {
+                geometryDirty = true
+                if (known) wake()
+            }, 150)
         }
 
         window.addEventListener('pointermove', onMove, { passive: true })
         window.addEventListener('pointerdown', onDown, { passive: true })
         window.addEventListener('scroll', onScroll, { passive: true })
-        window.addEventListener('resize', onResize)
+        window.addEventListener('resize', onResize, { passive: true })
         document.documentElement.addEventListener('pointerleave', onLeave)
-
-        // Accordion and document-height changes resize main without a window resize.
-        const main = document.getElementById('main')
-        let observer: ResizeObserver | null = null
-        if (main) {
-            observer = new ResizeObserver(onResize)
-            observer.observe(main)
-        }
 
         return () => {
             window.removeEventListener('pointermove', onMove)
@@ -266,9 +258,9 @@ const GravityCursor: FC = (): ReactNode => {
             window.removeEventListener('scroll', onScroll)
             window.removeEventListener('resize', onResize)
             document.documentElement.removeEventListener('pointerleave', onLeave)
-            observer?.disconnect()
             window.clearTimeout(releaseTimer)
             window.clearTimeout(restTimer)
+            window.clearTimeout(resizeTimer)
             stop?.()
         }
     }, [])
@@ -296,11 +288,8 @@ export const Effects: FC = (): ReactNode => {
         root.classList.toggle('rich-motion', richMotion())
 
         let accent = 0
-        // The frame loop idles once Lenis settles; input has to wake it again.
-        let wakeSmooth = (): void => {}
         const onClick = (event: MouseEvent) => {
             if (event.button !== 0) return
-            wakeSmooth()
             accent = (accent + 1) % ACCENTS.length
             const next = ACCENTS[accent]
             root.style.setProperty('--ember', next.base)
@@ -309,105 +298,36 @@ export const Effects: FC = (): ReactNode => {
         }
         document.addEventListener('click', onClick)
 
-        let disposed = false
-        let smoothGeneration = 0
-        let smoothState: 'off' | 'loading' | 'on' = 'off'
-        let disposeSmooth: (() => void) | null = null
-
-        const stopSmooth = () => {
-            smoothState = 'off'
-            smoothGeneration += 1
-            wakeSmooth = () => {}
-            disposeSmooth?.()
-            disposeSmooth = null
-        }
-
-        const startSmooth = () => {
-            smoothState = 'loading'
-            const generation = ++smoothGeneration
-            void import('lenis')
-                .then(({ default: Lenis }) => {
-                    if (disposed || generation !== smoothGeneration) return
-                    smoothState = 'on'
-                    const lenis = new Lenis({
-                        duration: 1.35,
-                        wheelMultiplier: 0.65,
-                        smoothWheel: true,
-                        syncTouch: false,
-                        anchors: true,
-                        autoRaf: false,
-                        prevent: node => node.hasAttribute('data-lenis-prevent')
-                    })
-                    // Two extra frames let the last easing step land before the loop goes idle.
-                    let settleFrames = 0
-                    // Lenis eases by the gap since the last timestamp it saw. The virtual clock
-                    // clamps only the first delta after idle, so later real deltas stay 1x.
-                    const clock = createVirtualClock()
-                    setBeforeFrame(time => {
-                        advanceVirtualClock(clock, time)
-                        lenis.raf(clock.clock)
-                        // Only smooth scrolling needs frames: Lenis drives native scrolling from
-                        // events and would otherwise keep RAF alive through its 400ms timeout.
-                        if (lenis.isScrolling === 'smooth') {
-                            settleFrames = 2
-
-                            return true
+        // Adaptive downgrade: if a device still hits sustained severe long tasks after initial load,
+        // switch CSS animations off automatically without probing WebGL synchronously at startup.
+        let perfObserver: PerformanceObserver | null = null
+        if (!lowPower && !reduced && typeof PerformanceObserver !== 'undefined') {
+            let slowStreak = 0
+            const armedAt = performance.now() + 2000
+            try {
+                perfObserver = new PerformanceObserver(list => {
+                    for (const entry of list.getEntries()) {
+                        if (entry.startTime < armedAt) continue
+                        if (entry.duration >= 180) {
+                            slowStreak += 1
+                            if (slowStreak >= 5) {
+                                root.classList.add('low-power')
+                                perfObserver?.disconnect()
+                                perfObserver = null
+                                break
+                            }
                         }
-                        if (settleFrames > 0) {
-                            settleFrames -= 1
-
-                            return true
-                        }
-
-                        return false
-                    })
-                    const wake = () => {
-                        settleFrames = 2
-                        wakeFrame()
-                    }
-                    wakeSmooth = wake
-                    window.addEventListener('wheel', wake, { passive: true })
-                    window.addEventListener('touchstart', wake, { passive: true })
-                    window.addEventListener('touchmove', wake, { passive: true })
-                    window.addEventListener('keydown', wake, { passive: true })
-                    disposeSmooth = () => {
-                        window.removeEventListener('wheel', wake)
-                        window.removeEventListener('touchstart', wake)
-                        window.removeEventListener('touchmove', wake)
-                        window.removeEventListener('keydown', wake)
-                        setBeforeFrame(null)
-                        lenis.destroy()
                     }
                 })
-                .catch(() => {
-                    if (generation === smoothGeneration) smoothState = 'off'
-                })
-        }
-
-        const syncSmooth = () => {
-            if (richMotion()) {
-                if (smoothState === 'off') startSmooth()
-            } else if (smoothState !== 'off') {
-                stopSmooth()
+                perfObserver.observe({ type: 'longtask' })
+            } catch {
+                perfObserver = null
             }
         }
 
-        const fineQuery = window.matchMedia('(hover: hover) and (pointer: fine)')
-        const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-
-        syncSmooth()
-        window.addEventListener('resize', syncSmooth)
-        fineQuery.addEventListener('change', syncSmooth)
-        reducedQuery.addEventListener('change', syncSmooth)
-
         return () => {
-            disposed = true
-            smoothGeneration += 1
             document.removeEventListener('click', onClick)
-            window.removeEventListener('resize', syncSmooth)
-            fineQuery.removeEventListener('change', syncSmooth)
-            reducedQuery.removeEventListener('change', syncSmooth)
-            disposeSmooth?.()
+            perfObserver?.disconnect()
         }
     }, [])
 

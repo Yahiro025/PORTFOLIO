@@ -12,26 +12,15 @@ import {
     clamp01,
     isLowPowerDevice,
     prefersReducedMotion,
-    smoothstep,
-    splitChars
+    richMotion
 } from '@/lib/motion'
 import { satelliteEnvelope, stepSatellite } from '@/lib/physics'
 import { joinNames } from '@/lib/utils'
 
-interface Transform {
-    tx: number
-    ty: number
-    scale: number
-}
-
 const SMALL_ANGLE = Math.atan2(-111.5, 149)
 const RING_ANGLE = Math.atan2(264, -1)
 const DOCK_AT = 24
-const UNDOCK_AT = 8
-const SPINUP_MS = 850
-const FLIGHT_MS = 1800
-const FLIGHT_EASE = 'cubic-bezier(0.45, 0, 0.15, 1)'
-const MAX_STEP = 1 / 90
+const MAX_STEP = 1 / 60
 
 const makeSatellite = (homeA: number, apoOffset: number): Satellite => ({
     homeR: 0,
@@ -54,8 +43,6 @@ const makeSatellite = (homeA: number, apoOffset: number): Satellite => ({
     guide: null
 })
 
-const transformString = (t: Transform) => `translate(${t.tx.toFixed(2)}px, ${t.ty.toFixed(2)}px) scale(${t.scale.toFixed(4)})`
-
 export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
     const proof = `Computer Science student at PUP Manila. ${openSource.prCount} pull requests merged across ${openSource.repoCount} open-source projects including ${joinNames(openSource.contributions.slice(0, 6).map(repo => repo.project))}.`
     const heroRef = useRef<HTMLElement>(null)
@@ -68,9 +55,7 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
     const labelRefs = useRef<(SVGTextElement | null)[]>([])
     const attractorRef = useRef<SVGCircleElement>(null)
     const taglineRef = useRef<HTMLParagraphElement>(null)
-    const nameRef = useRef<HTMLSpanElement>(null)
-    const proofRef = useRef<HTMLSpanElement>(null)
-    const heroFadeRef = useRef<HTMLDivElement>(null)
+    const lockupRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
         const hero = heroRef.current
@@ -84,16 +69,11 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         const root = document.documentElement
         const reduced = prefersReducedMotion()
         const staticMode = reduced || isLowPowerDevice()
-        const finePointer = window.matchMedia('(pointer: fine)').matches
+        const rich = richMotion()
         const small = makeSatellite(SMALL_ANGLE, 0)
         const ring = makeSatellite(RING_ANGLE, 0.5)
 
-        const dockTargetEl = document.getElementById('dock-target')
-        const view = { y: 0, width: 0, height: 0 }
-
         let heroRect: DOMRect | null = null
-        let dockTargetRect: DOMRect | null = null
-        let dockTargetDirty = true
         let layoutPending = true
         let layoutReady = false
         let width = 0
@@ -104,21 +84,13 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         let massR = 0
         let smallR = 0
         let ringOut = 0
-        let docked = false
-        let flying = false
-        let flight: 'dock' | 'undock' | null = null
-        let dockScrollY = 0
-        let dockTransform: Transform = { tx: 0, ty: 0, scale: 1 }
+        let inView = true
         let clickAt: number | null = null
         let attractor = { x: 0, y: 0 }
-        let reachLimit = Infinity
         let clicked = false
-        let introDone = staticMode
-        let introPending = !staticMode
         let stopLoop: (() => void) | null = null
         let last = 0
-        let animation: Animation | null = null
-        let spinTimer = 0
+        let frameTick = 0
         let pendingClick: { x: number; y: number } | null = null
         let clickPoint: { x: number; y: number } | null = null
         let cancelScroll: (() => void) | null = null
@@ -127,51 +99,12 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
 
         const home = (s: Satellite) => ({ x: cx + s.homeR * Math.cos(s.homeA), y: cy + s.homeR * Math.sin(s.homeA) })
 
-        const bounds = () => {
-            const sh = home(small)
-            const rh = home(ring)
-            const left = Math.min(cx - massR, sh.x - smallR, rh.x - ringOut)
-            const right = Math.max(cx + massR, sh.x + smallR, rh.x + ringOut)
-            const top = Math.min(cy - massR, sh.y - smallR, rh.y - ringOut)
-            const bottom = Math.max(cy + massR, sh.y + smallR, rh.y + ringOut)
-
-            return { left, top, width: right - left, height: bottom - top }
-        }
-
-        // Where the glyph lands: the header mark slot, or off-screen when the slot is hidden.
-        const dockedTransform = (): Transform => {
-            const box = bounds()
-            const boxLeft = Number.isFinite(box.left) ? box.left : 0
-            const boxTop = Number.isFinite(box.top) ? box.top : 0
-            const boxWidth = Number.isFinite(box.width) ? Math.max(0, box.width) : 0
-            const boxHeight = Number.isFinite(box.height) ? Math.max(0, box.height) : 0
-            const scroll = Number.isFinite(dockScrollY) ? dockScrollY : 0
-            const offscreen: Transform = { tx: -(boxLeft + boxWidth) - 60, ty: scroll, scale: 1 }
-            const target = dockTargetRect
-            if (!target) return offscreen
-            const targetLeft = Number.isFinite(target.left) ? target.left : 0
-            const targetTop = Number.isFinite(target.top) ? target.top : 0
-            const targetWidth = Number.isFinite(target.width) ? Math.max(0, target.width) : 0
-            const targetHeight = Number.isFinite(target.height) ? Math.max(0, target.height) : 0
-            if (targetWidth === 0 || targetHeight === 0 || boxWidth === 0 || boxHeight === 0) return offscreen
-            const scale = Math.min(targetWidth / boxWidth, targetHeight / boxHeight)
-            if (!Number.isFinite(scale) || scale <= 0) return offscreen
-            const tx = targetLeft + (targetWidth - boxWidth * scale) / 2 - scale * boxLeft
-            const ty = targetTop + (targetHeight - boxHeight * scale) / 2 - scale * boxTop + scroll
-
-            return {
-                scale,
-                tx: Number.isFinite(tx) ? tx : 0,
-                ty: Number.isFinite(ty) ? ty : 0
-            }
-        }
-
         const updateHint = () => {
-            root.classList.toggle('hint-live', introDone && !clicked && !docked && !flying && !staticMode)
+            root.classList.toggle('hint-live', !clicked && inView && !staticMode && window.scrollY <= DOCK_AT)
         }
 
         const guideHidden = [true, true]
-        const drawGuide = (s: Satellite, index: number) => {
+        const drawGuide = (s: Satellite, index: number, updateText: boolean) => {
             const guide = guideRefs.current[index]
             const focus = focusRefs.current[index]
             const label = labelRefs.current[index]
@@ -180,57 +113,44 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             if (!g) {
                 if (guideHidden[index]) return
                 guideHidden[index] = true
-                guide.setAttribute('opacity', '0')
-                focus.setAttribute('opacity', '0')
-                label.setAttribute('opacity', '0')
+                guide.style.opacity = '0'
+                focus.style.opacity = '0'
+                label.style.opacity = '0'
 
                 return
             }
+            const wasHidden = guideHidden[index]
             guideHidden[index] = false
-            const op = g.opacity.toFixed(3)
-            guide.setAttribute('cx', g.cx.toFixed(1))
-            guide.setAttribute('cy', g.cy.toFixed(1))
+            const op = g.opacity.toFixed(2)
             guide.setAttribute('rx', g.rx.toFixed(1))
             guide.setAttribute('ry', g.ry.toFixed(1))
-            guide.setAttribute('transform', `rotate(${g.rot.toFixed(2)} ${g.cx.toFixed(1)} ${g.cy.toFixed(1)})`)
-            guide.setAttribute('opacity', op)
-            focus.setAttribute('cx', g.fx.toFixed(1))
-            focus.setAttribute('cy', g.fy.toFixed(1))
-            focus.setAttribute('opacity', op)
-            const [xy, accel] = Array.from(label.children) as SVGTSpanElement[]
-            xy.setAttribute('x', (g.fx + 10).toFixed(1))
-            xy.setAttribute('y', (g.fy + 4).toFixed(1))
-            xy.textContent = `${Math.round(g.fx)}, ${Math.round(g.fy)}`
-            accel.setAttribute('x', (g.fx + 10).toFixed(1))
-            accel.setAttribute('y', (g.fy + 18).toFixed(1))
-            accel.textContent = `a ${s.accel.toFixed(1)}`
-            label.setAttribute('opacity', op)
+            guide.style.transform = `translate3d(${g.cx.toFixed(1)}px, ${g.cy.toFixed(1)}px, 0) rotate(${g.rot.toFixed(1)}deg)`
+            guide.style.opacity = op
+            focus.style.transform = `translate3d(${g.fx.toFixed(1)}px, ${g.fy.toFixed(1)}px, 0)`
+            focus.style.opacity = op
+            label.style.transform = `translate3d(${(g.fx + 10).toFixed(1)}px, ${(g.fy + 4).toFixed(1)}px, 0)`
+            label.style.opacity = op
+            if (wasHidden || updateText) {
+                const [xy, accel] = Array.from(label.children) as SVGTSpanElement[]
+                if (xy) xy.textContent = `${Math.round(g.fx)}, ${Math.round(g.fy)}`
+                if (accel) accel.textContent = `a ${s.accel.toFixed(1)}`
+            }
         }
 
-        const paint = (env: number) => {
+        // Move SVG bodies via CSS translate3d so active orbits trigger zero SVG layout passes.
+        const paint = (env: number, updateText: boolean) => {
             const sh = home(small)
             const rh = home(ring)
             const limit = 16 * (unit / 0.525)
             const recoilX = Math.max(-limit, Math.min(limit, -((small.x - sh.x) + (ring.x - rh.x)) * 0.045))
             const recoilY = Math.max(-limit, Math.min(limit, -((small.y - sh.y) + (ring.y - rh.y)) * 0.045))
-            mass.setAttribute('transform', `translate(${recoilX.toFixed(2)} ${recoilY.toFixed(2)})`)
-            smallEl.setAttribute('cx', small.x.toFixed(1))
-            smallEl.setAttribute('cy', small.y.toFixed(1))
-            ringEl.setAttribute('cx', ring.x.toFixed(1))
-            ringEl.setAttribute('cy', ring.y.toFixed(1))
-            drawGuide(small, 0)
-            drawGuide(ring, 1)
-            attractorEl.setAttribute('cx', attractor.x.toFixed(1))
-            attractorEl.setAttribute('cy', attractor.y.toFixed(1))
-            attractorEl.setAttribute('opacity', Math.min(0.9, env * 1.8).toFixed(3))
-        }
-
-        // #dock-target animates 0→44px, so a rect cached during spin-up lands the flight short.
-        // Refresh every frame while a flight is active; stable docked state reads only when dirty.
-        const readDockTarget = () => {
-            if (!dockTargetDirty && !flying) return
-            dockTargetRect = dockTargetEl?.getBoundingClientRect() ?? null
-            dockTargetDirty = false
+            mass.style.transform = `translate3d(${(cx + recoilX).toFixed(1)}px, ${(cy + recoilY).toFixed(1)}px, 0)`
+            smallEl.style.transform = `translate3d(${small.x.toFixed(1)}px, ${small.y.toFixed(1)}px, 0)`
+            ringEl.style.transform = `translate3d(${ring.x.toFixed(1)}px, ${ring.y.toFixed(1)}px, 0)`
+            drawGuide(small, 0, updateText)
+            drawGuide(ring, 1, updateText)
+            attractorEl.style.transform = `translate3d(${attractor.x.toFixed(1)}px, ${attractor.y.toFixed(1)}px, 0)`
+            attractorEl.style.opacity = env > 0.005 ? Math.min(0.9, env * 1.8).toFixed(2) : '0'
         }
 
         const readLayout = () => {
@@ -238,7 +158,6 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             heroRect = hero.getBoundingClientRect()
             layoutPending = false
             layoutReady = true
-            readDockTarget()
         }
 
         const layout = () => {
@@ -267,8 +186,6 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             svg.style.width = `${width}px`
             svg.style.height = `${height}px`
             mass.setAttribute('r', massR.toFixed(1))
-            mass.setAttribute('cx', cx.toFixed(1))
-            mass.setAttribute('cy', cy.toFixed(1))
             smallEl.setAttribute('r', smallR.toFixed(1))
             ringEl.setAttribute('r', ((ringOut + ringIn) / 2).toFixed(1))
             ringEl.setAttribute('stroke-width', (ringOut - ringIn).toFixed(1))
@@ -279,34 +196,18 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                 s.x = h.x
                 s.y = h.y
             })
-            paint(0)
-
-            if (docked && !flying) {
-                dockTransform = dockedTransform()
-                svg.style.transform = transformString(dockTransform)
-            }
+            paint(0, false)
         }
 
         const frame = () => {
             layout()
-            if (introPending && width > 0) {
-                introPending = false
-                const intro = (s: Satellite, offset: number, apo: number, peri: number) => {
-                    s.resting = false
-                    s.theta = s.homeA - offset
-                    s.apo = apo
-                    s.peri = peri
-                    s.apoAng = s.theta
-                }
-                intro(small, 4.0, 1500 * unit, 500 * unit)
-                intro(ring, 4.6, 1650 * unit, 600 * unit)
-            }
             const now = performance.now()
             const dt = last ? Math.min(0.033, (now - last) / 1000) : 1 / 60
             last = now
+            frameTick += 1
             const env = clickAt === null ? 0 : satelliteEnvelope((now - clickAt) / 1000)
             const dir = Math.atan2(attractor.y - cy, attractor.x - cx)
-            const reach = Math.min(Math.hypot(attractor.x - cx, attractor.y - cy), reachLimit)
+            const reach = Math.hypot(attractor.x - cx, attractor.y - cy)
 
             let rest = dt
             while (rest > 1e-6) {
@@ -325,259 +226,59 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                 })
                 rest -= h
             }
-            paint(env)
+            paint(env, frameTick % 4 === 0)
 
-            if (!introDone && small.resting && ring.resting) {
-                introDone = true
-                updateHint()
-            }
-            if (small.resting && ring.resting && env === 0 && !flying) {
+            if (small.resting && ring.resting && env === 0) {
                 stopLoop?.()
                 stopLoop = null
                 last = 0
             }
         }
-        const readFrame = () => {
-            readLayout()
-            readDockTarget()
-        }
-        const heroJob: FrameJob = { read: readFrame, write: frame }
+        const heroJob: FrameJob = { read: readLayout, write: frame }
 
         const wake = () => {
-            if (stopLoop || staticMode) return
+            if (stopLoop || staticMode || !inView) return
             last = 0
             stopLoop = addLoop(heroJob)
         }
 
-        const pull = (x: number, y: number, limit = Infinity) => {
+        const pull = (x: number, y: number) => {
             attractor = { x, y }
-            reachLimit = limit
             clickAt = performance.now()
             small.loops = 0
             ring.loops = 0
             wake()
         }
 
-        let checkScroll = () => {}
-
-        const cancelFlight = () => {
-            if (!animation) return
-            const anim = animation
-            animation = null
-            anim.onfinish = null
-            anim.oncancel = null
-            anim.cancel()
-        }
-
-        const land = (anim: Animation, final: () => void) => {
-            animation = anim
-            const done = () => {
-                if (animation !== anim) return
-                animation = null
-                anim.onfinish = null
-                anim.oncancel = null
-                final()
-                anim.cancel()
-                flying = false
-                flight = null
-                root.classList.remove('glyph-flying')
-                svg.classList.remove('is-flying')
-                updateHint()
-                checkScroll()
-            }
-            anim.onfinish = done
-            anim.oncancel = done
-        }
-
-        const dock = () => {
-            if (docked || flying || staticMode || !finePointer || width < 768) return
-            docked = true
-            flying = true
-            flight = 'dock'
-            dockTargetDirty = true
-            root.classList.add('glyph-flying')
-            svg.classList.add('is-flying')
-            updateHint()
-            dockScrollY = view.y
-            cancelFlight()
-            svg.style.position = 'fixed'
-            svg.style.top = `${-dockScrollY}px`
-            svg.style.transform = transformString({ tx: 0, ty: 0, scale: 1 })
-            small.resting = false
-            ring.resting = false
-            pull(cx - 420 * unit, cy - 320 * unit)
-
-            window.clearTimeout(spinTimer)
-            spinTimer = window.setTimeout(() => {
-                const from: Transform = { tx: 0, ty: 0, scale: 1 }
-                const to = dockedTransform()
-                const mid: Transform = {
-                    scale: from.scale + (to.scale - from.scale) * 0.2,
-                    tx: from.tx + (to.tx - from.tx) * 0.8,
-                    ty: from.ty + (to.ty - from.ty) * 0.8
-                }
-                const anim = svg.animate([
-                    { transform: transformString(from), offset: 0 },
-                    { transform: transformString(mid), offset: 0.6 },
-                    { transform: transformString(to), offset: 1 }
-                ], { duration: FLIGHT_MS, easing: FLIGHT_EASE, fill: 'forwards' })
-                land(anim, () => {
-                    dockTransform = to
-                    svg.style.transform = transformString(to)
-                    svg.classList.add('is-docked')
-                    root.classList.add('glyph-docked')
-                })
-            }, SPINUP_MS)
-        }
-
-        const abortDock = () => {
-            window.clearTimeout(spinTimer)
-            cancelFlight()
-            docked = false
-            flying = false
-            flight = null
-            svg.style.position = ''
-            svg.style.top = ''
-            svg.style.transform = ''
-            svg.classList.remove('is-flying', 'is-docked')
-            root.classList.remove('glyph-flying', 'glyph-docked')
-            updateHint()
-            small.resting = false
-            ring.resting = false
-            pull(cx + 320 * unit, cy + 220 * unit)
-        }
-
-        const undock = () => {
-            if (!docked || flying) return
-            window.clearTimeout(spinTimer)
-            docked = false
-            flying = true
-            flight = 'undock'
-            root.classList.remove('glyph-docked')
-            root.classList.add('glyph-flying')
-            svg.classList.remove('is-docked')
-            svg.classList.add('is-flying')
-            dockScrollY = view.y
-            svg.style.top = `${-dockScrollY}px`
-            const from = dockedTransform()
-            const to: Transform = { tx: 0, ty: 0, scale: 1 }
-            const mid: Transform = {
-                scale: from.scale + (to.scale - from.scale) * 0.75,
-                tx: from.tx + (to.tx - from.tx) * 0.3,
-                ty: from.ty + (to.ty - from.ty) * 0.3
-            }
-            pull(cx + 320 * unit, cy + 220 * unit)
-            cancelFlight()
-            const anim = svg.animate([
-                { transform: transformString(from), offset: 0 },
-                { transform: transformString(mid), offset: 0.4 },
-                { transform: transformString(to), offset: 1 }
-            ], { duration: FLIGHT_MS, easing: FLIGHT_EASE, fill: 'forwards' })
-            land(anim, () => {
-                svg.style.transform = ''
-                svg.style.position = ''
-                svg.style.top = ''
-            })
-        }
-
-        // Reverse an in-flight undock when the visitor scrolls back into dock range.
-        const settleDock = () => {
-            window.clearTimeout(spinTimer)
-            cancelFlight()
-            docked = true
-            flying = false
-            flight = null
-            dockScrollY = view.y
-            dockTransform = dockedTransform()
-            svg.style.position = 'fixed'
-            svg.style.top = `${-dockScrollY}px`
-            svg.style.transform = transformString(dockTransform)
-            svg.classList.remove('is-flying')
-            svg.classList.add('is-docked')
-            root.classList.remove('glyph-flying')
-            root.classList.add('glyph-docked')
-            updateHint()
-            pull(cx - 420 * unit, cy - 320 * unit)
-        }
-
-        // The name dissolves letter by letter, right to left, over the first stretch of scroll.
-        let nameChars: HTMLSpanElement[] = []
-        let nameSplit = false
-        const ensureNameChars = () => {
-            if (nameSplit || !nameRef.current) return
-            nameSplit = true
-            const existing = nameRef.current.querySelectorAll<HTMLSpanElement>('.dissolve')
-            nameChars = existing.length ? Array.from(existing) : splitChars(nameRef.current, 'dissolve')
-        }
         const portrait = hero.querySelector<HTMLElement>('.hero-portrait')
-        let lastP = -1
-        let lastY = -1
-        const dissolve = () => {
-            if (staticMode) return
-            const y = view.y
-            if (y > view.height * 1.4 && lastY > view.height * 1.4) {
-                lastY = y
-
-                return
-            }
-            if (y > 0) ensureNameChars()
-            const distance = Math.min(view.width, view.height) * 0.7
-            const p = clamp01(y / distance)
-            if (p !== lastP) {
-                lastP = p
-                const n = nameChars.length
-                const WINDOW = 9
-                const span = WINDOW / (n + WINDOW)
-                nameChars.forEach((char, i) => {
-                    const a = clamp01((p - (n - 1 - i) / (n + WINDOW)) / span)
-                    const opacity = (1 - smoothstep(a)).toFixed(2)
-                    if (char.style.opacity !== opacity) char.style.opacity = opacity
-                })
-                if (proofRef.current) proofRef.current.style.opacity = (1 - clamp01(p * 1.4)).toFixed(3)
-                if (heroFadeRef.current) heroFadeRef.current.style.opacity = (1 - clamp01(p * 1.6)).toFixed(3)
-                if (taglineRef.current) taglineRef.current.style.opacity = (1 - clamp01(p * 2)).toFixed(3)
-            }
-            // The portrait lags the page and leans in, so the hero feels deeper than one layer.
-            if (portrait && y !== lastY && (y < view.height * 1.3 || lastY < view.height * 1.3)) {
-                const q = clamp01(y / view.height)
-                const clampedY = Math.min(y, view.height * 1.3)
-                portrait.style.transform = `translate3d(0, ${(clampedY * 0.62).toFixed(1)}px, 0) scale(${(1 + q * 0.16).toFixed(4)})`
-            }
-            lastY = y
-        }
-
         let wasScrolled = root.classList.contains('is-scrolled')
-        checkScroll = () => {
-            const y = view.y
-            const next = y > DOCK_AT
-            if (next !== wasScrolled) {
-                wasScrolled = next
-                root.classList.toggle('is-scrolled', next)
-            }
-            if (staticMode) return
-            if (!finePointer || width < 768) {
-                if (docked || flying) abortDock()
-                return
-            }
-            if (y > DOCK_AT) {
-                if (flying && flight === 'undock') settleDock()
-                else if (!docked && !flying) dock()
-            } else if (y < UNDOCK_AT && docked) {
-                if (flying) abortDock()
-                else undock()
-            }
-        }
+        let viewY = 0
+        let viewH = window.innerHeight
+        let lastY = -1
 
         const scrollJob: FrameJob = {
             read: () => {
-                view.y = window.scrollY
-                view.width = window.innerWidth
-                view.height = window.innerHeight
-                readDockTarget()
+                viewY = window.scrollY
+                viewH = window.innerHeight
             },
             write: () => {
-                dissolve()
-                checkScroll()
+                const nextScrolled = viewY > DOCK_AT
+                if (nextScrolled !== wasScrolled) {
+                    wasScrolled = nextScrolled
+                    root.classList.toggle('is-scrolled', nextScrolled)
+                    updateHint()
+                }
+                if (!rich || !inView) return
+                if (viewY === lastY) return
+                lastY = viewY
+                const p = clamp01(viewY / Math.max(1, viewH * 0.65))
+                const fade = (1 - clamp01(p * 1.35)).toFixed(2)
+                if (lockupRef.current && lockupRef.current.style.opacity !== fade) lockupRef.current.style.opacity = fade
+                if (taglineRef.current && taglineRef.current.style.opacity !== fade) taglineRef.current.style.opacity = fade
+                if (portrait) {
+                    const offset = Math.min(viewY, viewH * 1.1) * 0.35
+                    portrait.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`
+                }
             }
         }
         const onScroll = () => {
@@ -597,7 +298,7 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             },
             write: () => {
                 if (!clickPoint) return
-                if (staticMode || docked || flying) {
+                if (staticMode || !inView) {
                     clickPoint = null
                     return
                 }
@@ -609,24 +310,11 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         }
 
         const onHeroClick = (event: MouseEvent) => {
-            if (staticMode || docked || flying) return
+            if (staticMode || !inView) return
             if ((event.target as HTMLElement).closest('a, button')) return
             pendingClick = { x: event.pageX, y: event.pageY }
             cancelClick?.()
             cancelClick = requestFrame(clickJob)
-        }
-
-        // Once docked, gravity follows the visitor: every click tugs the header mark.
-        const onDocumentClick = (event: MouseEvent) => {
-            if (staticMode || !docked || flying) return
-            const t = dockTransform
-            pull((event.clientX - t.tx) / t.scale, (event.clientY + dockScrollY - t.ty) / t.scale, 360 * unit)
-        }
-
-        const onSection = () => {
-            if (staticMode || !docked || flying) return
-            const angle = Math.random() * Math.PI * 2
-            pull(cx + Math.cos(angle) * 300 * unit, cy + Math.sin(angle) * 300 * unit, 300 * unit)
         }
 
         const layoutJob: FrameJob = { read: readLayout, write: layout }
@@ -636,65 +324,45 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         }
         scheduleLayout()
         onScroll()
-        if (!staticMode) wake()
-        // The hint arms once the bodies have swung into view, not when they fully come to rest.
-        const hintTimer = staticMode ? 0 : window.setTimeout(() => {
-            introDone = true
-            updateHint()
-        }, 2400)
+        const hintTimer = staticMode ? 0 : window.setTimeout(updateHint, 600)
+
         const offscreen = new IntersectionObserver(([entry]) => {
-            hero.classList.toggle('is-offscreen', !entry.isIntersecting)
-            if (!entry.isIntersecting && !docked && stopLoop) {
+            inView = entry.isIntersecting
+            hero.classList.toggle('is-offscreen', !inView)
+            if (!inView && stopLoop) {
                 stopLoop()
                 stopLoop = null
                 last = 0
-            } else if (entry.isIntersecting && (!small.resting || !ring.resting)) {
-                wake()
             }
+            updateHint()
         })
         offscreen.observe(hero)
 
         const observer = new ResizeObserver(() => {
             layoutPending = true
-            dockTargetDirty = true
             scheduleLayout()
-            onScroll()
-            wake()
         })
         observer.observe(hero)
         hero.addEventListener('click', onHeroClick)
-        document.addEventListener('click', onDocumentClick)
         window.addEventListener('scroll', onScroll, { passive: true })
-        window.addEventListener('gravity:section', onSection)
 
         return () => {
             observer.disconnect()
             offscreen.disconnect()
             hero.removeEventListener('click', onHeroClick)
-            document.removeEventListener('click', onDocumentClick)
             window.removeEventListener('scroll', onScroll)
-            window.removeEventListener('gravity:section', onSection)
             cancelScroll?.()
             cancelLayout?.()
             cancelClick?.()
-            window.clearTimeout(spinTimer)
             window.clearTimeout(hintTimer)
             stopLoop?.()
             stopLoop = null
-            cancelFlight()
-            flight = null
             pendingClick = null
             clickPoint = null
-            svg.style.position = ''
-            svg.style.top = ''
-            svg.style.transform = ''
-            svg.classList.remove('is-flying', 'is-docked')
-            nameChars.forEach(c => { c.style.opacity = '' })
-            if (proofRef.current) proofRef.current.style.opacity = ''
+            if (lockupRef.current) lockupRef.current.style.opacity = ''
             if (taglineRef.current) taglineRef.current.style.opacity = ''
-            if (heroFadeRef.current) heroFadeRef.current.style.opacity = ''
             if (portrait) portrait.style.transform = ''
-            root.classList.remove('glyph-docked', 'glyph-flying', 'hint-live')
+            root.classList.remove('hint-live')
         }
     }, [])
 
@@ -709,21 +377,21 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
 
             <svg ref={svgRef} aria-hidden className='hero-glyph pointer-events-none absolute left-0 top-0 z-10 overflow-visible'>
                 {[0, 1].map(index => (
-                    <ellipse key={`guide-${index}`} ref={node => { guideRefs.current[index] = node }} className='glyph-guide' opacity='0' />
+                    <ellipse key={`guide-${index}`} ref={node => { guideRefs.current[index] = node }} className='glyph-guide' cx='0' cy='0' opacity='0' />
                 ))}
                 {[0, 1].map(index => (
-                    <circle key={`focus-${index}`} ref={node => { focusRefs.current[index] = node }} className='glyph-focus' r='4' opacity='0' />
+                    <circle key={`focus-${index}`} ref={node => { focusRefs.current[index] = node }} className='glyph-focus' cx='0' cy='0' r='4' opacity='0' />
                 ))}
                 {[0, 1].map(index => (
-                    <text key={`label-${index}`} ref={node => { labelRefs.current[index] = node }} className='glyph-label' opacity='0'>
-                        <tspan />
-                        <tspan />
+                    <text key={`label-${index}`} ref={node => { labelRefs.current[index] = node }} className='glyph-label' x='0' y='0' opacity='0'>
+                        <tspan x='0' dy='0' />
+                        <tspan x='0' dy='14' />
                     </text>
                 ))}
-                <circle ref={attractorRef} className='glyph-focus' r='7' opacity='0' />
-                <circle ref={massRef} className='glyph-mass' />
-                <circle ref={smallRef} className='glyph-small' />
-                <circle ref={ringRef} className='glyph-ring' />
+                <circle ref={attractorRef} className='glyph-focus' cx='0' cy='0' r='7' opacity='0' />
+                <circle ref={massRef} className='glyph-mass' cx='0' cy='0' />
+                <circle ref={smallRef} className='glyph-small' cx='0' cy='0' />
+                <circle ref={ringRef} className='glyph-ring' cx='0' cy='0' />
             </svg>
 
             <p
@@ -734,16 +402,14 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                 backend · systems · open source
             </p>
 
-            <div className='hero-lockup relative z-20 mt-auto flex cursor-auto flex-col gap-4 bg-[linear-gradient(to_top,var(--ink)_60%,transparent)] px-5 pb-24 pt-24 sm:px-10 md:max-w-[26rem] md:bg-none md:pb-24 md:pt-0'>
+            <div ref={lockupRef} className='hero-lockup relative z-20 mt-auto flex cursor-auto flex-col gap-4 bg-[linear-gradient(to_top,var(--ink)_60%,transparent)] px-5 pb-24 pt-24 sm:px-10 md:max-w-[26rem] md:bg-none md:pb-24 md:pt-0'>
                 <h1 className='text-title font-semibold tracking-[-0.02em]'>
-                    <span className='sr-only'>Bennett Payoyo</span>
-                    <span ref={nameRef} aria-hidden>Bennett Payoyo</span>
+                    Bennett Payoyo
                 </h1>
                 <p className='text-body text-muted-ink'>
-                    <span className='sr-only'>{proof}</span>
-                    <span ref={proofRef} aria-hidden>{proof}</span>
+                    {proof}
                 </p>
-                <div ref={heroFadeRef} className='hero-fade flex flex-col gap-4'>
+                <div className='hero-fade flex flex-col gap-4'>
                     <p className='flex items-center gap-2.5 text-small text-bone'>
                         <span className='pulse-dot size-2 shrink-0 rounded-full bg-ember' />
                         Open to internships and freelance work

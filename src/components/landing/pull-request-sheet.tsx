@@ -1,4 +1,4 @@
-import type { FC, ReactNode, RefObject } from 'react'
+import type { FC, ReactNode } from 'react'
 import type { OpenSourceContribution } from '@/types'
 
 import { useEffect, useRef } from 'react'
@@ -7,7 +7,8 @@ import { X } from 'lucide-react'
 import { formatStars } from '@/lib/utils'
 
 interface PullRequestSheetProps {
-    dialogRef: RefObject<HTMLDialogElement | null>
+    open: boolean
+    onClose: () => void
     contributions: OpenSourceContribution[]
     prCount: number
 }
@@ -15,13 +16,15 @@ interface PullRequestSheetProps {
 const formatDate = (iso: string) =>
     new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
-export const PullRequestSheet: FC<PullRequestSheetProps> = ({ dialogRef, contributions, prCount }): ReactNode => {
+export const PullRequestSheet: FC<PullRequestSheetProps> = ({ open, onClose, contributions, prCount }): ReactNode => {
+    const dialogRef = useRef<HTMLDialogElement>(null)
     const listRef = useRef<HTMLDivElement>(null)
 
-    // A modal dialog does not stop the page behind it from scrolling.
     useEffect(() => {
         const dialog = dialogRef.current
-        if (!dialog) return
+        if (!dialog || !open) return
+        if (!dialog.open) dialog.showModal()
+
         const hold = (event: Event) => {
             if (!listRef.current?.contains(event.target as Node)) event.preventDefault()
         }
@@ -32,13 +35,16 @@ export const PullRequestSheet: FC<PullRequestSheetProps> = ({ dialogRef, contrib
             dialog.removeEventListener('wheel', hold)
             dialog.removeEventListener('touchmove', hold)
         }
-    }, [dialogRef])
+    }, [open])
+
+    // Lazily mounted on demand so 50+ KB of hidden archive markup stays out of initial HTML and DOM.
+    if (!open) return null
 
     return (
         <dialog
             ref={dialogRef}
-            data-lenis-prevent
             aria-labelledby='pr-sheet-title'
+            onClose={onClose}
             onClick={event => {
                 if (event.target === event.currentTarget) event.currentTarget.close()
             }}

@@ -13,14 +13,14 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { addLoop, requestFrame } from '@/lib/frame'
+import { addLoop } from '@/lib/frame'
 import { useManilaTime, useRangeObserver } from '@/lib/hooks'
-import { clamp01, isLowPowerDevice, prefersReducedMotion } from '@/lib/motion'
-import { horizonArcRadius, orbPath, ORB_PATH } from '@/lib/physics'
-import { CONTACT } from '@/constants/folio'
+import { clamp01, richMotion } from '@/lib/motion'
+import { orbPath, ORB_PATH } from '@/lib/physics'
+import { CONTACT } from '@/constants/client'
 
 // Orb flight, in viewport heights relative to the ring's centre.
-const FLIGHT_MS = 1500
+const FLIGHT_MS = 1200
 const R_SMALL = 0.02
 const R_LARGE = 0.125
 
@@ -28,7 +28,7 @@ export const Finale: FC = (): ReactNode => {
     const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle')
     const time = useManilaTime()
     const wrapRef = useRef<HTMLElement>(null)
-    const groundRef = useRef<HTMLDivElement>(null)
+    const arcRef = useRef<SVGSVGElement>(null)
     const ringRef = useRef<HTMLDivElement>(null)
     const orbRef = useRef<HTMLAnchorElement>(null)
     const jobRef = useRef<FrameJob>({})
@@ -49,13 +49,11 @@ export const Finale: FC = (): ReactNode => {
 
     useEffect(() => {
         const wrap = wrapRef.current
-        const ground = groundRef.current
+        const arc = arcRef.current
         const ring = ringRef.current
         const orb = orbRef.current
-        if (!wrap || !ground || !ring || !orb) return
-        const reduced = prefersReducedMotion()
-        const staticMode = reduced || isLowPowerDevice()
-        let vw = window.innerWidth
+        if (!wrap || !arc || !ring || !orb) return
+        const rich = richMotion()
         let vh = window.innerHeight
         let flightStart = 0
         let stopFlight: (() => void) | null = null
@@ -69,8 +67,9 @@ export const Finale: FC = (): ReactNode => {
             orb.classList.toggle('is-cta', g > 0.86)
         }
 
-        if (staticMode) {
-            ground.style.clipPath = 'none'
+        // Mobile and low-end devices render settled immediately with zero scroll-driven mutations.
+        if (!rich) {
+            arc.style.transform = 'scaleY(1)'
             ring.style.opacity = '1'
             ring.style.transform = 'scale(1)'
             setOrb(1)
@@ -104,32 +103,27 @@ export const Finale: FC = (): ReactNode => {
             setOrb(0)
         }
 
-        // The horizon bulges as the section arrives: a circular arc across the full width.
+        // GPU-composited scaleY() horizon curve instead of per-frame full-viewport clip-path.
         let rect: DOMRect | null = null
-        let lastClip = ''
+        let lastArc = ''
         let lastRingOpacity = ''
         let lastRingTransform = ''
 
         const applyProgress = (raw: number) => {
             const e = clamp01(Number.isFinite(raw) ? raw : 0)
-            const depth = e * vw * 0.134
-            let nextClip = 'none'
-            if (depth >= 0.5) {
-                const radius = horizonArcRadius(depth, vw)
-                if (radius > 0) nextClip = `circle(${radius.toFixed(1)}px at 50% ${radius.toFixed(1)}px)`
-            }
-            if (nextClip !== lastClip) {
-                lastClip = nextClip
-                ground.style.clipPath = nextClip
+            const nextArc = `scaleY(${e.toFixed(3)})`
+            if (nextArc !== lastArc) {
+                lastArc = nextArc
+                arc.style.transform = nextArc
             }
 
-            const nextOpacity = e.toFixed(3)
+            const nextOpacity = e.toFixed(2)
             if (nextOpacity !== lastRingOpacity) {
                 lastRingOpacity = nextOpacity
                 ring.style.opacity = nextOpacity
             }
 
-            const nextTransform = `scale(${(0.7 + 0.3 * e).toFixed(4)})`
+            const nextTransform = `scale(${(0.7 + 0.3 * e).toFixed(3)})`
             if (nextTransform !== lastRingTransform) {
                 lastRingTransform = nextTransform
                 ring.style.transform = nextTransform
@@ -142,7 +136,6 @@ export const Finale: FC = (): ReactNode => {
         const job: FrameJob = {
             read: () => {
                 rect = wrap.getBoundingClientRect()
-                vw = window.innerWidth
                 vh = window.innerHeight
             },
             write: () => {
@@ -154,19 +147,9 @@ export const Finale: FC = (): ReactNode => {
             }
         }
         jobRef.current = job
-
-        let frameCancel: (() => void) | null = null
-        const resizeObserver = new ResizeObserver(() => {
-            frameCancel?.()
-            frameCancel = requestFrame(job)
-        })
-        resizeObserver.observe(document.documentElement)
-
         setOrb(0)
 
         return () => {
-            resizeObserver.disconnect()
-            frameCancel?.()
             jobRef.current = {}
             stopFlight?.()
         }
@@ -193,8 +176,16 @@ export const Finale: FC = (): ReactNode => {
     return (
         <section ref={wrapRef} id='contact' data-tone='bone' className='finale relative'>
             <div className='relative'>
-                <div className='finale-stage sticky top-0 h-[100svh] overflow-hidden'>
-                    <div ref={groundRef} aria-hidden className='absolute inset-0 bg-bone' />
+                <div className='finale-stage sticky top-0 h-[100svh] overflow-hidden bg-bone'>
+                    <svg
+                        ref={arcRef}
+                        aria-hidden
+                        viewBox='0 0 1000 140'
+                        preserveAspectRatio='none'
+                        className='pointer-events-none absolute inset-x-0 top-0 z-[2] h-[14vw] max-h-[180px] w-full origin-top'
+                    >
+                        <path d='M0,0 L1000,0 L1000,140 Q500,0 0,140 Z' fill='var(--ink)' />
+                    </svg>
                     <div ref={ringRef} aria-hidden className='finale-ring' />
                     <a
                         ref={orbRef}
@@ -268,69 +259,58 @@ export const Finale: FC = (): ReactNode => {
     )
 }
 
-// Present at the very top and the very end; out of the way everywhere between.
+// Present at the very top and the very end; driven by IntersectionObserver with zero scroll work.
 export const SiteFooter: FC = (): ReactNode => {
     const [state, setState] = useState<'top' | 'end' | 'hidden'>('top')
+    const endSentinelRef = useRef<HTMLDivElement>(null)
     const time = useManilaTime()
 
     useEffect(() => {
-        let docHeight = document.documentElement.scrollHeight
-        let lastState: 'top' | 'end' | 'hidden' = 'top'
-        let next: 'top' | 'end' | 'hidden' = 'top'
-        const job: FrameJob = {
-            read: () => {
-                const y = window.scrollY
-                const end = y + window.innerHeight >= docHeight - 4
-                next = y <= 24 ? 'top' : end ? 'end' : 'hidden'
-            },
-            write: () => {
-                if (next === lastState) return
-                lastState = next
-                setState(next)
+        const topSentinel = document.getElementById('top-sentinel')
+        const endSentinel = endSentinelRef.current
+        if (!topSentinel || !endSentinel || typeof IntersectionObserver === 'undefined') return
+
+        let atTop = window.scrollY <= 24
+        let atEnd = false
+
+        const sync = () => {
+            setState(atTop ? 'top' : atEnd ? 'end' : 'hidden')
+        }
+
+        const observer = new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                if (entry.target === topSentinel) atTop = entry.isIntersecting
+                else if (entry.target === endSentinel) atEnd = entry.isIntersecting
             }
-        }
-        let frameCancel: (() => void) | null = null
-        const onScroll = () => {
-            frameCancel?.()
-            frameCancel = requestFrame(job)
-        }
-        const measureDoc = () => {
-            docHeight = document.documentElement.scrollHeight
-            onScroll()
-        }
-        const resizeObserver = new ResizeObserver(measureDoc)
-        resizeObserver.observe(document.documentElement)
-        resizeObserver.observe(document.body)
+            sync()
+        }, { rootMargin: '0px 0px 24px 0px' })
 
-        onScroll()
-        window.addEventListener('scroll', onScroll, { passive: true })
-        window.addEventListener('resize', measureDoc)
+        observer.observe(topSentinel)
+        observer.observe(endSentinel)
 
-        return () => {
-            resizeObserver.disconnect()
-            frameCancel?.()
-            window.removeEventListener('scroll', onScroll)
-            window.removeEventListener('resize', measureDoc)
-        }
+        return () => observer.disconnect()
     }, [])
 
     return (
-        <footer className={cn('site-footer', state !== 'hidden' && 'is-visible', state === 'end' && 'is-end')}>
-            <div aria-hidden className='site-footer-tick'><i /></div>
-            <div className='site-footer-row'>
-                <p>© {time?.year ?? '2026'} <span className='font-semibold'>Bennett Payoyo</span></p>
-                <a href='#top' className='inline-flex items-center gap-1.5'>
-                    {state === 'end' ? <>Back to top <ArrowUp className='size-4' aria-hidden /></> : 'Scroll'}
-                </a>
-                <div className='flex items-center justify-end gap-4'>
-                    <a href={CONTACT.github} target='_blank' rel='noreferrer' aria-label='GitHub profile' className='grid size-10 place-items-center rounded-full transition-colors hover:bg-bone/10'>
-                        <Github className='size-5' aria-hidden />
+        <>
+            <div ref={endSentinelRef} aria-hidden className='pointer-events-none h-px w-full' />
+            <footer className={cn('site-footer', state !== 'hidden' && 'is-visible', state === 'end' && 'is-end')}>
+                <div aria-hidden className='site-footer-tick'><i /></div>
+                <div className='site-footer-row'>
+                    <p>© {time?.year ?? '2026'} <span className='font-semibold'>Bennett Payoyo</span></p>
+                    <a href='#top' className='inline-flex items-center gap-1.5'>
+                        {state === 'end' ? <>Back to top <ArrowUp className='size-4' aria-hidden /></> : 'Scroll'}
                     </a>
-                    <a href={CONTACT.linkedin} target='_blank' rel='noreferrer' aria-label='LinkedIn profile' className='grid size-10 place-items-center rounded-full transition-colors hover:bg-bone/10'>
-                        <Linkedin className='size-5' aria-hidden />
-                    </a>
+                    <div className='flex items-center justify-end gap-4'>
+                        <a href={CONTACT.github} target='_blank' rel='noreferrer' aria-label='GitHub profile' className='grid size-10 place-items-center rounded-full transition-colors hover:bg-bone/10'>
+                            <Github className='size-5' aria-hidden />
+                        </a>
+                        <a href={CONTACT.linkedin} target='_blank' rel='noreferrer' aria-label='LinkedIn profile' className='grid size-10 place-items-center rounded-full transition-colors hover:bg-bone/10'>
+                            <Linkedin className='size-5' aria-hidden />
+                        </a>
+                    </div>
                 </div>
-            </div>
-        </footer>
+            </footer>
+        </>
     )
 }

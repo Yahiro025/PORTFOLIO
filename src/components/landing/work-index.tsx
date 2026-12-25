@@ -4,17 +4,17 @@ import type { FrameJob } from '@/lib/frame'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { AccordionRow } from '@/components/landing/accordion-row'
-import { projects } from '@/constants/folio'
+import { projects } from '@/constants/client'
 import { addLoop } from '@/lib/frame'
-import { isLowPowerDevice } from '@/lib/motion'
+import { richMotion } from '@/lib/motion'
 
 // Intrinsic sizes of the five WebP posters: width and height reserve the box before decode.
 const POSTER_SIZE: Record<string, { width: number; height: number }> = {
-    '/previews/bantayog-login.webp': { width: 1600, height: 1000 },
-    '/previews/bikol-dictionary-home.webp': { width: 1600, height: 1000 },
-    '/previews/reviewer.webp': { width: 1512, height: 806 },
-    '/previews/scholaraid-home.webp': { width: 1600, height: 975 },
-    '/previews/tanglaw-home.webp': { width: 1600, height: 1000 }
+    '/previews/bantayog-login.webp': { width: 1120, height: 700 },
+    '/previews/bikol-dictionary-home.webp': { width: 1120, height: 700 },
+    '/previews/reviewer.webp': { width: 1120, height: 597 },
+    '/previews/scholaraid-home.webp': { width: 1120, height: 682 },
+    '/previews/tanglaw-home.webp': { width: 1120, height: 700 }
 }
 
 export const WorkIndex: FC = (): ReactNode => {
@@ -33,7 +33,7 @@ export const WorkIndex: FC = (): ReactNode => {
     }, [lensEnabled])
 
     useEffect(() => {
-        setLensEnabled(!isLowPowerDevice() && window.matchMedia('(hover: hover) and (pointer: fine)').matches)
+        setLensEnabled(richMotion())
     }, [])
 
     // The lens trails the pointer on devices that hover.
@@ -53,7 +53,7 @@ export const WorkIndex: FC = (): ReactNode => {
         let stop: (() => void) | null = null
 
         const place = () => {
-            lens.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`
+            lens.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`
         }
         const job: FrameJob = {
             write: () => {
