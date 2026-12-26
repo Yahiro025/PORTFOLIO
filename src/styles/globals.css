@@ -605,11 +605,44 @@ html.rich-motion .cn-section.is-born .cn-row:nth-child(6) { transition-delay: 15
     opacity: 0;
     transform: scale(0.7);
 }
-.finale-horizon {
-    position: absolute; left: 0; right: 0; bottom: 100%; height: 14vw;
-    width: 100%; transform-origin: 50% 100%; transform: scaleY(0);
+/* Horizon glow. The rim gradient is the same ellipse as the dome path (900 x 415.5 units, 140 units = --h),
+   so every band runs parallel to the curve. Ramps follow the accent. */
+@property --sky-1 { syntax: '<color>'; inherits: false; initial-value: #f6af56; }
+@property --sky-2 { syntax: '<color>'; inherits: false; initial-value: #d8473f; }
+@property --sky-3 { syntax: '<color>'; inherits: false; initial-value: #a61446; }
+@property --sky-4 { syntax: '<color>'; inherits: false; initial-value: #7c0639; }
+.finale-sky {
+    --h: min(14vw, 180px);
+    --reach: clamp(150px, 34svh, 340px);
+    --rim: calc(var(--h) * 2.968);
+    --sun: 50% calc(var(--reach) + var(--h) * 3.468);
+    --spread: 1;
+    --side: color-mix(in srgb, color-mix(in srgb, var(--ink) 58%, var(--sky-4)) 84%, transparent);
+    position: absolute; left: 0; right: 0; top: calc(var(--reach) * -1); z-index: 2;
+    height: calc(var(--reach) + var(--h));
+    transform-origin: 50% var(--reach); transform: scaleY(0);
     pointer-events: none;
+    /* Top to bottom: fade to ink (also hides the grain off the glow), grain, dimmed sides, the glow itself. */
+    background:
+        radial-gradient(ellipse 90% var(--rim) at var(--sun),
+            transparent calc(100% + 16% * var(--spread)), var(--ink) calc(100% + 56% * var(--spread))),
+        url('/grain.png') 0 0 / 224px 224px,
+        linear-gradient(to right, var(--side), transparent 36%, transparent 64%, var(--side)),
+        radial-gradient(ellipse 90% var(--rim) at var(--sun) in oklab,
+            var(--sky-1) 100.4%,
+            var(--sky-2) calc(100% + 4% * var(--spread)),
+            var(--sky-3) calc(100% + 15% * var(--spread)),
+            var(--sky-4) calc(100% + 32% * var(--spread)),
+            var(--ink) calc(100% + 58% * var(--spread)));
+    transition: --sky-1 0.45s ease, --sky-2 0.45s ease, --sky-3 0.45s ease, --sky-4 0.45s ease;
 }
+/* The dome is shallower on phones, so the glow spreads further to keep its height. */
+@media (max-width: 767px) { .finale-sky { --spread: 2.1; } }
+html[data-accent='blue'] .finale-sky { --sky-1: #d7ecf4; --sky-2: #4577d2; --sky-3: #1a42ac; --sky-4: #133495; }
+html[data-accent='amber'] .finale-sky { --sky-1: #ebae39; --sky-2: #c32c53; --sky-3: #9d2a69; --sky-4: #2e1e91; }
+.finale-sky svg { position: absolute; left: 0; bottom: 0; width: 100%; height: var(--h); overflow: visible; }
+/* The invitation stays in front of the glow. */
+.bio-invite { position: relative; z-index: 1; }
 .finale-orb {
     --orb-base: 12.5svh;
     position: absolute; left: 50%; top: 64%; z-index: 0;
@@ -716,6 +749,7 @@ html.low-power .rise,
 html.low-power .mf-strike::after,
 html.low-power .mf-underline::after,
 html.low-power .bio-underline::after,
+html.low-power .finale-sky,
 html.low-power .finale-orb span,
 html.low-power .finale-orb::before,
 html.low-power .finale-orb::after,

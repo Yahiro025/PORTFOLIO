@@ -10,9 +10,9 @@ import { finePointer, isLowPowerDevice, prefersReducedMotion, richMotion } from 
 
 // Every click shifts the one accent body to the next colour; ink text stays legible on all three.
 const ACCENTS = [
-    { base: '#ff5b2e', hot: '#ff7a52', muted: '#3b1a0f' },
-    { base: '#5b8cff', hot: '#7da3ff', muted: '#0f1d3b' },
-    { base: '#e0a82e', hot: '#ebbd55', muted: '#3b2a07' }
+    { name: 'ember', base: '#ff5b2e', hot: '#ff7a52', muted: '#3b1a0f' },
+    { name: 'blue', base: '#5b8cff', hot: '#7da3ff', muted: '#0f1d3b' },
+    { name: 'amber', base: '#e0a82e', hot: '#ebbd55', muted: '#3b2a07' }
 ]
 
 const INERTIA = 8
@@ -323,6 +323,7 @@ export const Effects: FC = (): ReactNode => {
             if (event.button !== 0) return
             accent = (accent + 1) % ACCENTS.length
             const next = ACCENTS[accent]
+            root.dataset.accent = next.name
             root.style.setProperty('--ember', next.base)
             root.style.setProperty('--ember-hot', next.hot)
             root.style.setProperty('--muted-on-ember', next.muted)

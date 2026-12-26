@@ -28,7 +28,7 @@ export const Finale: FC = (): ReactNode => {
     const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle')
     const time = useManilaTime()
     const wrapRef = useRef<HTMLElement>(null)
-    const arcRef = useRef<SVGSVGElement>(null)
+    const skyRef = useRef<HTMLDivElement>(null)
     const ringRef = useRef<HTMLDivElement>(null)
     const orbRef = useRef<HTMLAnchorElement>(null)
     const jobRef = useRef<FrameJob>({})
@@ -49,10 +49,10 @@ export const Finale: FC = (): ReactNode => {
 
     useEffect(() => {
         const wrap = wrapRef.current
-        const arc = arcRef.current
+        const sky = skyRef.current
         const ring = ringRef.current
         const orb = orbRef.current
-        if (!wrap || !arc || !ring || !orb) return
+        if (!wrap || !sky || !ring || !orb) return
         const staticMode = prefersReducedMotion() || isLowPowerDevice()
         let vh = window.innerHeight
         let flightStart = 0
@@ -69,7 +69,7 @@ export const Finale: FC = (): ReactNode => {
 
         // Reduced-motion and low-power devices render settled immediately with zero scroll-driven mutations.
         if (staticMode) {
-            arc.style.transform = 'scaleY(1)'
+            sky.style.transform = 'scaleY(1)'
             ring.style.opacity = '1'
             ring.style.transform = 'scale(1)'
             setOrb(1)
@@ -103,7 +103,7 @@ export const Finale: FC = (): ReactNode => {
             setOrb(0)
         }
 
-        // GPU-composited scaleY() horizon curve instead of per-frame full-viewport clip-path.
+        // One scaleY() raises the horizon curve and its glow together, with no per-frame clip-path.
         let rect: DOMRect | null = null
         let lastArc = ''
         let lastRingOpacity = ''
@@ -115,7 +115,7 @@ export const Finale: FC = (): ReactNode => {
             const nextArc = `scaleY(${e.toFixed(3)})`
             if (nextArc !== lastArc) {
                 lastArc = nextArc
-                arc.style.transform = nextArc
+                sky.style.transform = nextArc
             }
 
             const nextOpacity = e.toFixed(2)
@@ -201,16 +201,13 @@ export const Finale: FC = (): ReactNode => {
     return (
         <section ref={wrapRef} id='contact' data-tone='bone' className='finale relative bg-bone'>
             <div className='relative bg-bone'>
-                <div className='finale-stage sticky top-0 h-[100svh] overflow-hidden bg-bone'>
-                    <svg
-                        ref={arcRef}
-                        aria-hidden
-                        viewBox='0 0 1000 140'
-                        preserveAspectRatio='none'
-                        className='pointer-events-none absolute inset-x-0 top-0 z-[2] h-[14vw] max-h-[180px] w-full origin-top'
-                    >
-                        <path d='M0,0 L1000,0 L1000,140 Q500,0 0,140 Z' fill='var(--ink)' />
-                    </svg>
+                <div className='finale-stage sticky top-0 h-[100svh] bg-bone [clip-path:inset(-100svh_0_0_0)]'>
+                    {/* The sky reaches up over the end of the story; the dome cuts the horizon out of it. */}
+                    <div ref={skyRef} aria-hidden className='finale-sky'>
+                        <svg viewBox='0 0 1000 140' preserveAspectRatio='none'>
+                            <path d='M0,140 A900,415.5 0 0 1 1000,140 L1000,160 L0,160 Z' fill='var(--bone)' />
+                        </svg>
+                    </div>
                     <div ref={ringRef} aria-hidden className='finale-ring' />
                     <a
                         ref={orbRef}
