@@ -28,8 +28,8 @@ const CHAPTERS: Chapter[] = [
     },
     {
         key: 'Awards',
-        plain: '1st Runner-Up at the GDG on Campus PUP SparkFest Hackathon with BANTAYOG, out of 15 teams and 10 finalists, July 2026. Top 20 Finalist at the CrypTita Plays Builder Showcase at WOCEE, also with BANTAYOG.',
-        body: <><span className='bio-underline'>1st Runner-Up</span> at the GDG on Campus PUP SparkFest Hackathon with BANTAYOG, out of 15 teams and 10 finalists, July 2026. Top 20 Finalist at the CrypTita Plays Builder Showcase at WOCEE, also with BANTAYOG.</>
+        plain: '1st Runner-Up at the GDG on Campus PUP SparkFest Hackathon with BANTAYOG, out of 15 teams and 10 finalists, July 2026. Top 5 at the UX+ PH Codex Hackathon Manila with Arsenal, October 2026. Top 20 Finalist at the CrypTita Plays Builder Showcase at WOCEE, also with BANTAYOG.',
+        body: <><span className='bio-underline'>1st Runner-Up</span> at the GDG on Campus PUP SparkFest Hackathon with BANTAYOG, out of 15 teams and 10 finalists, July 2026. Top 5 at the UX+ PH Codex Hackathon Manila with Arsenal, October 2026. Top 20 Finalist at the CrypTita Plays Builder Showcase at WOCEE, also with BANTAYOG.</>
     },
     {
         key: 'Toolbox',

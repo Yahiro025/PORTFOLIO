@@ -9,8 +9,9 @@ import { projects } from '@/constants/client'
 import { addLoop } from '@/lib/frame'
 import { finePointer, isLowPowerDevice } from '@/lib/motion'
 
-// Intrinsic sizes of the five WebP posters: width and height reserve the box before decode.
+// Intrinsic sizes of the six WebP posters: width and height reserve the box before decode.
 const POSTER_SIZE: Record<string, { width: number; height: number }> = {
+    '/previews/arsenal-wheel.webp': { width: 1120, height: 700 },
     '/previews/bantayog-login.webp': { width: 1120, height: 700 },
     '/previews/bikol-dictionary-home.webp': { width: 1120, height: 700 },
     '/previews/reviewer.webp': { width: 1120, height: 597 },
@@ -101,7 +102,7 @@ export const WorkIndex: FC = (): ReactNode => {
                     Every project,<br />in detail<span aria-hidden className='ml-[0.06em] inline-block size-[0.3em] rounded-full bg-ember' />
                 </h2>
                 <p className='text-lead text-muted-ink md:col-span-4 md:col-start-9'>
-                    Six builds, from a hackathon podium to live deployments. Open one for the stack, the proof, and the links.
+                    Seven builds, from a hackathon podium to live deployments. Open one for the stack, the proof, and the links.
                 </p>
             </div>
 

@@ -57,6 +57,27 @@ export const projects: ProjectItem[] = [
         ]
     },
     {
+        id: 'arsenal',
+        kind: 'project',
+        title: 'Arsenal',
+        descriptor: 'Desktop pet for coding agents',
+        year: 'Oct 2026',
+        meta: 'Backend developer · team of 5',
+        summary: 'Goo sits in the corner of the screen and watches Codex and Claude Code. When an agent needs you, one click opens a weapon wheel of sessions, shows exactly what would run, and sends your answer back without switching apps. Built with four teammates in one afternoon.',
+        sourceUrl: 'https://github.com/Yahiro025/arsenal',
+        posterUrl: '/previews/arsenal-wheel.webp',
+        stack: ['Swift', 'SwiftUI', 'C#', 'WPF', 'Codex app-server', 'Claude Code hooks'],
+        highlights: [
+            'Codex over an authenticated local WebSocket, Claude Code through its permission hooks',
+            'Every request can be answered only once, and stale ones close themselves',
+            'Started on macOS, then rebuilt as a native Windows app'
+        ],
+        role: 'Backend developer',
+        awards: [
+            { placement: 'Top 5', organizer: 'UX+ PH', event: 'Codex Hackathon Manila' }
+        ]
+    },
+    {
         id: 'bikol-dictionary',
         kind: 'project',
         title: 'Bikol Dictionary',
@@ -145,6 +166,7 @@ export const projects: ProjectItem[] = [
 // Real screens from the live deployments and the merged pull requests, in orbit order.
 export const ORBIT_CARDS: OrbitCard[] = [
     { id: 'bantayog-d1', src: '/orbit/bantayog-d1.webp', thumbSrc: '/orbit/thumb/bantayog-d1.webp', width: 1100, height: 688, ref: 'bantayog', label: 'BANTAYOG · LGU portal' },
+    { id: 'arsenal-wheel', src: '/orbit/arsenal-wheel.webp', thumbSrc: '/orbit/thumb/arsenal-wheel.webp', width: 1100, height: 688, ref: 'arsenal', label: 'Arsenal · agent wheel' },
     { id: 'bikol-word', src: '/orbit/bikol-word.webp', thumbSrc: '/orbit/thumb/bikol-word.webp', width: 1100, height: 688, ref: 'bikol-dictionary', label: 'Bikol Dictionary · word entry' },
     { id: 'pr-prettier', src: '/orbit/pr-prettier.webp', thumbSrc: '/orbit/thumb/pr-prettier.webp', width: 1100, height: 705, ref: 'prettier', prNumber: 20015, label: 'Prettier #20015 · merged' },
     { id: 'tanglaw-d1', src: '/orbit/tanglaw-d1.webp', thumbSrc: '/orbit/thumb/tanglaw-d1.webp', width: 1100, height: 688, ref: 'tanglaw', label: 'TANGLAW · home' },

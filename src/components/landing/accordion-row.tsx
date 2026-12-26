@@ -7,7 +7,7 @@ import { ArrowUpRight, Plus } from 'lucide-react'
 import { ProjectAwards } from '@/components/landing/project-awards'
 import { cn } from '@/lib/utils'
 
-// Intrinsic sizes of the five WebP posters are supplied by the index that renders them.
+// Intrinsic sizes of the six WebP posters are supplied by the index that renders them.
 interface AccordionRowProps {
     project: ProjectItem
     index: number
