@@ -1,6 +1,12 @@
 @import 'tailwindcss' source('../');
 
 
+/* Wide hero: name behind the head. Mirrors STAGE_QUERY in hero.tsx. */
+@custom-variant stage (@media (min-width: 1024px) and (min-height: 620px) and (min-aspect-ratio: 6/5));
+/* Short portrait phones, and landscape phones or very short windows. */
+@custom-variant squat (@media (max-height: 700px) and (max-aspect-ratio: 6/5));
+@custom-variant flat (@media (max-height: 619.98px) and (min-aspect-ratio: 6/5));
+
 @utility no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -11,8 +17,6 @@
 }
 
 @theme {
-    --font-mono: var(--font-geist-mono);
-
     --color-ring: var(--ring);
     --radius-lg: var(--radius);
     --radius-2xl: calc(var(--radius) * 1.8);
@@ -44,6 +48,9 @@
 }
 
 @theme inline {
+    /* Geist Mono is set on the app wrapper, not :root, so the utility must reference it inline. */
+    --font-mono: var(--font-geist-mono);
+
     --color-ink: var(--ink);
     --color-ink-2: var(--ink-2);
     --color-ink-line: var(--ink-line);
@@ -220,12 +227,13 @@ body[data-cursor='orbit-right'] .arrow-right { display: block; }
 .glyph-mass { fill: var(--ember); transition: fill 0.45s ease; }
 .glyph-small { fill: var(--bone); transition: fill 0.4s ease; }
 .glyph-ring { fill: none; stroke: var(--bone); transition: stroke 0.4s ease; }
+.glyph-halo { fill: none; stroke: var(--ink); }
+.hero-glyph:not(.is-docked, .is-flying) .glyph-small { stroke: var(--ink); stroke-width: 6; paint-order: stroke; }
 .glyph-guide { fill: none; stroke: var(--ember); stroke-width: 1; vector-effect: non-scaling-stroke; transition: stroke 0.45s ease; }
 .glyph-focus { fill: var(--ember); transition: fill 0.45s ease; }
-.glyph-label { fill: var(--ember); font-family: var(--font-geist-mono); font-size: var(--text-micro); font-variant-numeric: tabular-nums; transition: fill 0.45s ease; }
 .hero-glyph.is-docked .glyph-guide,
-.hero-glyph.is-docked .glyph-focus,
-.hero-glyph.is-docked .glyph-label { display: none; }
+.hero-glyph.is-docked .glyph-focus { display: none; }
+.hero-glyph:is(.is-docked, .is-flying) .glyph-halo { display: none; }
 html[data-header-tone='ember'] .hero-glyph.is-docked .glyph-mass,
 html[data-header-tone='ember'] .dock-mini .glyph-mass { fill: var(--ink); }
 html[data-header-tone='bone'] .hero-glyph.is-docked .glyph-small,
@@ -234,7 +242,23 @@ html[data-header-tone='bone'] .hero-glyph.is-docked .glyph-ring,
 html[data-header-tone='bone'] .dock-mini .glyph-ring { stroke: var(--ink); }
 .dock-mini { opacity: 0; transition: opacity 0.3s ease; }
 html.is-scrolled:not(.glyph-docked):not(.glyph-flying) .dock-mini { opacity: 1; }
+.hero-hud { contain: layout style; font-family: var(--font-geist-mono), ui-monospace, monospace; }
 .hero-tap-hint { transition: opacity 0.4s ease; }
+
+/* The name fills the width under the portrait; on the stage each word tucks its last or first letter behind the hair. */
+.hero-name { font-size: min(13.4vw, 22svh); text-wrap: nowrap; }
+@media (max-height: 619.98px) and (min-aspect-ratio: 6/5) { .hero-name { font-size: min(8vw, 17svh); } }
+@media (min-width: 1024px) and (min-height: 620px) and (min-aspect-ratio: 6/5) {
+    .hero-name {
+        --head: 18.4svh;
+        position: absolute; left: 0; right: 0; z-index: 0; height: 0.92em;
+        bottom: calc(4.25rem + 62svh - 0.46em);
+        font-size: min(calc((50vw - 2.5rem - var(--head)) / 3.16), 26svh);
+        pointer-events: none;
+    }
+    .hero-name-first { position: absolute; top: 0; right: calc(50% + var(--head) - 0.16em); }
+    .hero-name-last { position: absolute; top: 0; left: calc(50% + var(--head) - 0.06em); }
+}
 html:not(.hint-live) .hero-tap-hint { opacity: 0; }
 
 /* Words rise out of their own masks; hidden states only exist once script runs. */

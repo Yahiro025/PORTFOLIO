@@ -17,7 +17,7 @@ import {
     splitChars
 } from '@/lib/motion'
 import { satelliteEnvelope, stepSatellite } from '@/lib/physics'
-import { joinNames } from '@/lib/utils'
+import { cn, joinNames } from '@/lib/utils'
 
 interface Transform {
     tx: number
@@ -33,6 +33,12 @@ const SPINUP_MS = 850
 const FLIGHT_MS = 1800
 const FLIGHT_EASE = 'cubic-bezier(0.45, 0, 0.15, 1)'
 const MAX_STEP = 1 / 60
+// Must match the `stage` variant in globals.css: the name only runs behind the head when there is room beside it.
+const STAGE_QUERY = '(min-width: 1024px) and (min-height: 620px) and (min-aspect-ratio: 6/5)'
+// Silhouette of the portrait cutout, as fractions of its rendered height.
+const HEAD_HALF = 0.225
+const SHOULDER_HALF = 0.375
+const CHIN = 0.68
 
 const makeSatellite = (homeA: number, apoOffset: number): Satellite => ({
     homeR: 0,
@@ -55,6 +61,8 @@ const makeSatellite = (homeA: number, apoOffset: number): Satellite => ({
     guide: null
 })
 
+const readout = (s: Satellite) => `${`${Math.round(s.x)}, ${Math.round(s.y)}`.padStart(9)}  a ${s.accel.toFixed(1).replace('-', '\u2212').padStart(5)}`
+
 const transformString = (t: Transform) => `translate3d(${t.tx.toFixed(2)}px, ${t.ty.toFixed(2)}px, 0) scale(${t.scale.toFixed(4)})`
 
 export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
@@ -64,9 +72,13 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
     const massRef = useRef<SVGCircleElement>(null)
     const smallRef = useRef<SVGCircleElement>(null)
     const ringRef = useRef<SVGCircleElement>(null)
+    const ringHaloRef = useRef<SVGCircleElement>(null)
     const guideRefs = useRef<(SVGEllipseElement | null)[]>([])
     const focusRefs = useRef<(SVGCircleElement | null)[]>([])
-    const labelRefs = useRef<(SVGTextElement | null)[]>([])
+    const frontRef = useRef<SVGSVGElement>(null)
+    const smallFrontRef = useRef<SVGCircleElement>(null)
+    const hudRef = useRef<HTMLDivElement>(null)
+    const readoutRefs = useRef<(HTMLSpanElement | null)[]>([])
     const attractorRef = useRef<SVGCircleElement>(null)
     const taglineRef = useRef<HTMLParagraphElement>(null)
     const nameRef = useRef<HTMLSpanElement>(null)
@@ -79,8 +91,12 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         const mass = massRef.current
         const smallEl = smallRef.current
         const ringEl = ringRef.current
+        const ringHaloEl = ringHaloRef.current
         const attractorEl = attractorRef.current
-        if (!hero || !svg || !mass || !smallEl || !ringEl || !attractorEl) return
+        const front = frontRef.current
+        const smallFrontEl = smallFrontRef.current
+        const hud = hudRef.current
+        if (!hero || !svg || !mass || !smallEl || !ringEl || !attractorEl || !front || !smallFrontEl || !ringHaloEl || !hud) return
 
         const root = document.documentElement
         const reduced = prefersReducedMotion()
@@ -90,6 +106,11 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         const ring = makeSatellite(RING_ANGLE, 0.5)
 
         const dockTargetEl = document.getElementById('dock-target')
+
+        const stage = window.matchMedia(STAGE_QUERY)
+        const portrait = hero.querySelector<HTMLElement>('.hero-portrait')
+        // Offsets ignore the parallax transform, unlike getBoundingClientRect.
+        const portraitBox = { left: 0, top: 0, width: 0, height: 0 }
 
         let heroRect: DOMRect | null = null
         let dockTargetRect: DOMRect | null = null
@@ -104,6 +125,12 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         let massR = 0
         let smallR = 0
         let ringOut = 0
+        let headX = 0
+        let chinY = 0
+        let portraitH = 0
+        let smallInFront = false
+        let smallClear = true
+        let hudOpacity = '0'
         let inView = true
         let docked = false
         let flying = false
@@ -172,22 +199,19 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         }
 
         const guideHidden = [true, true]
-        const drawGuide = (s: Satellite, index: number, updateText: boolean) => {
+        const drawGuide = (s: Satellite, index: number) => {
             const guide = guideRefs.current[index]
             const focus = focusRefs.current[index]
-            const label = labelRefs.current[index]
-            if (!guide || !focus || !label) return
+            if (!guide || !focus) return
             const g = s.guide
             if (!g) {
                 if (guideHidden[index]) return
                 guideHidden[index] = true
                 guide.style.opacity = '0'
                 focus.style.opacity = '0'
-                label.style.opacity = '0'
 
                 return
             }
-            const wasHidden = guideHidden[index]
             guideHidden[index] = false
             const op = g.opacity.toFixed(2)
             guide.setAttribute('rx', g.rx.toFixed(1))
@@ -196,13 +220,36 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             guide.style.opacity = op
             focus.style.transform = `translate3d(${g.fx.toFixed(1)}px, ${g.fy.toFixed(1)}px, 0)`
             focus.style.opacity = op
-            label.style.transform = `translate3d(${(g.fx + 10).toFixed(1)}px, ${(g.fy + 4).toFixed(1)}px, 0)`
-            label.style.opacity = op
-            if (wasHidden || updateText) {
-                const [xy, accel] = Array.from(label.children) as SVGTSpanElement[]
-                if (xy) xy.textContent = `${Math.round(g.fx)}, ${Math.round(g.fy)}`
-                if (accel) accel.textContent = `a ${s.accel.toFixed(1)}`
+        }
+
+        const setSmallInFront = (next: boolean) => {
+            if (smallInFront === next) return
+            smallInFront = next
+            smallEl.style.opacity = next ? '0' : ''
+            smallFrontEl.style.opacity = next ? '1' : '0'
+        }
+
+        // The dot weaves: behind the head on one lap, in front on the next. It only changes layer
+        // while clear of the portrait, so the swap is never visible. The ring always passes behind.
+        const weave = () => {
+            const half = portraitH * (small.y + smallR < chinY ? HEAD_HALF : SHOULDER_HALF)
+            const clear = Math.abs(small.x - headX) > half + smallR
+            if (clear && !smallClear && !docked && !flying) setSmallInFront(!smallInFront)
+            smallClear = clear
+        }
+
+        const drawHud = (updateText: boolean) => {
+            const level = Math.max(small.guide?.opacity ?? 0, ring.guide?.opacity ?? 0)
+            const next = docked || flying ? '0' : clamp01(level * 2).toFixed(2)
+            if (updateText && next !== '0' && next !== '0.00') {
+                ;[small, ring].forEach((s, index) => {
+                    const node = readoutRefs.current[index]
+                    if (node) node.textContent = readout(s)
+                })
             }
+            if (next === hudOpacity) return
+            hudOpacity = next
+            hud.style.opacity = next
         }
 
         // Move SVG bodies via CSS translate3d so active orbits trigger zero SVG layout passes.
@@ -213,14 +260,20 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             const recoilX = Math.max(-limit, Math.min(limit, -((small.x - sh.x) + (ring.x - rh.x)) * 0.045))
             const recoilY = Math.max(-limit, Math.min(limit, -((small.y - sh.y) + (ring.y - rh.y)) * 0.045))
             mass.style.transform = `translate3d(${(cx + recoilX).toFixed(1)}px, ${(cy + recoilY).toFixed(1)}px, 0)`
-            smallEl.style.transform = `translate3d(${small.x.toFixed(1)}px, ${small.y.toFixed(1)}px, 0)`
-            ringEl.style.transform = `translate3d(${ring.x.toFixed(1)}px, ${ring.y.toFixed(1)}px, 0)`
+            const smallAt = `translate3d(${small.x.toFixed(1)}px, ${small.y.toFixed(1)}px, 0)`
+            weave()
+            smallEl.style.transform = smallAt
+            if (smallInFront) smallFrontEl.style.transform = smallAt
+            const ringAt = `translate3d(${ring.x.toFixed(1)}px, ${ring.y.toFixed(1)}px, 0)`
+            ringEl.style.transform = ringAt
+            if (!docked || flying) ringHaloEl.style.transform = ringAt
             if (!docked) {
-                drawGuide(small, 0, updateText)
-                drawGuide(ring, 1, updateText)
+                drawGuide(small, 0)
+                drawGuide(ring, 1)
                 attractorEl.style.transform = `translate3d(${attractor.x.toFixed(1)}px, ${attractor.y.toFixed(1)}px, 0)`
                 attractorEl.style.opacity = env > 0.005 ? Math.min(0.9, env * 1.8).toFixed(2) : '0'
             }
+            drawHud(updateText)
         }
 
         const readDockTarget = () => {
@@ -232,6 +285,12 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         const readLayout = () => {
             if (!layoutPending) return
             heroRect = hero.getBoundingClientRect()
+            if (portrait) {
+                portraitBox.left = portrait.offsetLeft
+                portraitBox.top = portrait.offsetTop
+                portraitBox.width = portrait.offsetWidth
+                portraitBox.height = portrait.offsetHeight
+            }
             layoutPending = false
             layoutReady = true
             dockTargetDirty = true
@@ -243,14 +302,21 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             layoutReady = false
             width = heroRect.width
             height = heroRect.height
-            const wide = width >= 768
-            const rawUnit = 0.7 * (wide ? Math.min(width / 1920, height / 1080) : (width / 1920) * 2.1)
+            const wide = stage.matches
+            const rawUnit = wide
+                ? 0.78 * Math.min(width / 1920, height / 1080)
+                : 0.7 * Math.min((width / 1920) * 2.1, height / 750)
             unit = Number.isFinite(rawUnit) && rawUnit > 0 ? rawUnit : 0
-            cx = wide ? width * 0.585 : width * 0.3
-            cy = wide ? height * 0.42 : Math.max(150, height * 0.2)
             massR = 104.5 * unit
             smallR = 41.9 * unit
             ringOut = 109.65 * unit
+            portraitH = portraitBox.height
+            headX = portraitBox.left + portraitBox.width / 2
+            chinY = portraitBox.top + portraitH * CHIN
+            // Right of the head on the stage, left of it when landscape, top-left on portrait phones and tablets.
+            if (wide) cx = headX + portraitH * 0.455
+            else cx = window.innerWidth >= window.innerHeight * 1.2 ? headX - portraitH * 0.52 : width * 0.3
+            cy = wide ? height * 0.565 : Math.max(150, height * 0.2)
             const ringIn = 46.44 * unit
 
             small.homeR = 159.6 * unit
@@ -263,10 +329,14 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
             svg.style.width = `${width}px`
             svg.style.height = `${height}px`
+            front.setAttribute('viewBox', `0 0 ${width} ${height}`)
             mass.setAttribute('r', massR.toFixed(1))
             smallEl.setAttribute('r', smallR.toFixed(1))
+            smallFrontEl.setAttribute('r', smallR.toFixed(1))
             ringEl.setAttribute('r', ((ringOut + ringIn) / 2).toFixed(1))
             ringEl.setAttribute('stroke-width', (ringOut - ringIn).toFixed(1))
+            ringHaloEl.setAttribute('r', ((ringOut + ringIn) / 2).toFixed(1))
+            ringHaloEl.setAttribute('stroke-width', (ringOut - ringIn + 20 * unit).toFixed(1))
 
             ;[small, ring].forEach(s => {
                 if (!s.resting) return
@@ -393,7 +463,8 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             flight = 'dock'
             dockTargetDirty = true
             root.classList.add('glyph-flying')
-            svg.classList.add('is-flying')
+            setSmallInFront(false)
+            attractorEl.style.opacity = '0'
             updateHint()
             dockScrollY = viewY
             cancelFlight()
@@ -406,6 +477,8 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
 
             window.clearTimeout(spinTimer)
             spinTimer = window.setTimeout(() => {
+                // Spin-up stays behind the head; only the flight itself lifts above the header.
+                svg.classList.add('is-flying')
                 const from: Transform = { tx: 0, ty: 0, scale: 1 }
                 const to = dockedTransform()
                 const mid: Transform = {
@@ -484,6 +557,8 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             flying = false
             flight = null
             dockScrollY = viewY
+            setSmallInFront(false)
+            attractorEl.style.opacity = '0'
             dockTransform = dockedTransform()
             svg.style.position = 'fixed'
             svg.style.top = `${-dockScrollY}px`
@@ -505,7 +580,6 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             const existing = nameRef.current.querySelectorAll<HTMLSpanElement>('.dissolve')
             nameChars = existing.length ? Array.from(existing) : splitChars(nameRef.current, 'dissolve')
         }
-        const portrait = hero.querySelector<HTMLElement>('.hero-portrait')
         let wasScrolled = root.classList.contains('is-scrolled')
         let viewY = 0
         let viewW = window.innerWidth
@@ -694,45 +768,64 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
             id='top'
             data-tone='ink'
             ref={heroRef}
-            className='relative flex min-h-[100svh] cursor-crosshair flex-col overflow-hidden bg-[radial-gradient(ellipse_70%_60%_at_45%_42%,var(--ink-line)_0%,var(--ink)_68%)]'
+            className='relative flex min-h-[100svh] cursor-crosshair flex-col overflow-hidden bg-[radial-gradient(ellipse_70%_60%_at_50%_42%,var(--ink-line)_0%,var(--ink)_68%)]'
         >
-            <HeroPortrait className='hero-portrait absolute right-[-12%] top-[4.5rem] z-0 h-[54svh] [mask-image:linear-gradient(to_bottom,#000_55%,transparent_94%)] md:bottom-[4.25rem] md:left-[24%] md:right-auto md:top-auto md:h-[86svh]' />
-
-            <svg ref={svgRef} aria-hidden className='hero-glyph pointer-events-none absolute left-0 top-0 z-10 overflow-visible'>
+            {/* Layers, back to front: name, planets, portrait, near-side dot, copy. */}
+            <svg ref={svgRef} aria-hidden className='hero-glyph pointer-events-none absolute left-0 top-0 z-1 overflow-visible'>
                 {[0, 1].map(index => (
                     <ellipse key={`guide-${index}`} ref={node => { guideRefs.current[index] = node }} className='glyph-guide' cx='0' cy='0' opacity='0' />
                 ))}
                 {[0, 1].map(index => (
                     <circle key={`focus-${index}`} ref={node => { focusRefs.current[index] = node }} className='glyph-focus' cx='0' cy='0' r='4' opacity='0' />
                 ))}
-                {[0, 1].map(index => (
-                    <text key={`label-${index}`} ref={node => { labelRefs.current[index] = node }} className='glyph-label' x='0' y='0' opacity='0'>
-                        <tspan x='0' dy='0' />
-                        <tspan x='0' dy='14' />
-                    </text>
-                ))}
-                <circle ref={attractorRef} className='glyph-focus' cx='0' cy='0' r='7' opacity='0' />
                 <circle ref={massRef} className='glyph-mass' cx='0' cy='0' />
                 <circle ref={smallRef} className='glyph-small' cx='0' cy='0' />
+                {/* An ink rim keeps the bone ring readable while it crosses the bone name. */}
+                <circle ref={ringHaloRef} className='glyph-halo' cx='0' cy='0' />
                 <circle ref={ringRef} className='glyph-ring' cx='0' cy='0' />
+            </svg>
+
+            <HeroPortrait className='hero-portrait pointer-events-none absolute right-[-12%] top-[4.5rem] z-2 h-[54svh] squat:h-[42svh] flat:right-[4%] flat:h-[calc(100svh-9rem)] stage:bottom-[4.25rem] stage:left-[calc(50%-32.25svh)] stage:right-auto stage:top-auto stage:h-[86svh]' />
+
+            <svg ref={frontRef} aria-hidden className='pointer-events-none absolute inset-0 z-3 size-full [contain:layout_style]'>
+                <circle ref={smallFrontRef} className='glyph-small' cx='0' cy='0' style={{ opacity: 0 }} />
+                <circle ref={attractorRef} className='glyph-focus' cx='0' cy='0' r='7' style={{ opacity: 0 }} />
             </svg>
 
             <p
                 ref={taglineRef}
-                style={{ left: 'calc(58.5% + min(5.3375%, 9.489vh))', top: '42%' }}
-                className='pointer-events-none absolute z-10 hidden -translate-y-1/2 whitespace-nowrap text-statement font-semibold text-ember md:block'
+                className='pointer-events-none absolute bottom-24 right-10 z-10 hidden text-right text-statement font-semibold leading-[1.2] text-ember stage:block'
             >
-                backend · systems · open source
+                <span className='block'>backend</span>{' '}
+                <span className='block'>systems</span>{' '}
+                <span className='block'>open source</span>
             </p>
 
-            <div className='hero-lockup relative z-20 mt-auto flex cursor-auto flex-col gap-4 bg-[linear-gradient(to_top,var(--ink)_60%,transparent)] px-5 pb-24 pt-24 sm:px-10 md:max-w-[26rem] md:bg-none md:pb-24 md:pt-0'>
-                <h1 className='text-title font-semibold tracking-[-0.02em]'>
-                    <span ref={nameRef}>Bennett Payoyo</span>
+            <div
+                ref={hudRef}
+                aria-hidden
+                style={{ opacity: 0 }}
+                className='hero-hud pointer-events-none absolute left-5 top-[calc(10.5rem+38vw)] z-10 text-data text-bone sm:left-10 squat:hidden flat:hidden stage:bottom-[calc(6rem+4.6*var(--text-statement))] stage:left-auto stage:right-10 stage:top-auto'
+            >
+                {['bg-bone', 'border-[3px] border-bone'].map((mark, index) => (
+                    <p key={mark} className='flex items-center gap-2.5'>
+                        <span className={cn('size-2.5 shrink-0 rounded-full', mark)} />
+                        <span ref={node => { readoutRefs.current[index] = node }} className='whitespace-pre' />
+                    </p>
+                ))}
+            </div>
+
+            <div className='hero-lockup relative z-20 mt-auto flex cursor-auto flex-col gap-4 bg-[linear-gradient(to_top,var(--ink)_60%,transparent)] px-5 pb-24 pt-24 squat:pt-6 sm:px-10 md:max-w-[34rem] md:bg-none stage:static stage:z-auto stage:max-w-[25rem] stage:pt-0 xl:stage:max-w-[29rem]'>
+                <h1 className='hero-name display whitespace-nowrap'>
+                    <span ref={nameRef}>
+                        <span className='hero-name-first'>Bennett</span>{' '}
+                        <span className='hero-name-last'>Payoyo</span>
+                    </span>
                 </h1>
-                <p ref={proofRef} className='text-body text-muted-ink'>
+                <p ref={proofRef} className='z-20 text-body text-muted-ink'>
                     {proof}
                 </p>
-                <div ref={heroFadeRef} className='hero-fade flex flex-col gap-4'>
+                <div ref={heroFadeRef} className='hero-fade z-20 flex flex-col gap-4'>
                     <p className='flex items-center gap-2.5 text-small text-bone'>
                         <span className='pulse-dot size-2 shrink-0 rounded-full bg-ember' />
                         Open to internships and freelance work
@@ -755,7 +848,7 @@ export const Hero: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                 </div>
             </div>
 
-            <p className='hero-tap-hint pointer-events-none absolute left-5 top-[calc(10.5rem+38vw)] z-10 text-small text-muted-ink md:hidden'>
+            <p className='hero-tap-hint pointer-events-none absolute left-5 top-[calc(10.5rem+38vw)] z-10 text-small text-muted-ink sm:left-10 squat:hidden flat:hidden pointer-fine:hidden stage:hidden'>
                 tap anywhere to pull
             </p>
         </section>
