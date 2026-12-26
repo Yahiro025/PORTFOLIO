@@ -2,6 +2,7 @@ import type { FC, ReactNode } from 'react'
 import type { FrameJob } from '@/lib/frame'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { AccordionRow } from '@/components/landing/accordion-row'
 import { projects } from '@/constants/client'
@@ -22,6 +23,7 @@ export const WorkIndex: FC = (): ReactNode => {
     const [closed, setClosed] = useState<number | null>(0)
     const [poster, setPoster] = useState<string | null>(null)
     const [lensEnabled, setLensEnabled] = useState(false)
+    const sectionRef = useRef<HTMLElement>(null)
     const lensRef = useRef<HTMLDivElement>(null)
 
     const toggle = useCallback((index: number) => {
@@ -40,16 +42,13 @@ export const WorkIndex: FC = (): ReactNode => {
     useEffect(() => {
         if (!lensEnabled) return
         const lens = lensRef.current
-        if (!lens) return
-        const section = lens.closest('section')
-        if (!section) return
+        const section = sectionRef.current
+        if (!lens || !section) return
 
         let tx = 0
         let ty = 0
         let x = 0
         let y = 0
-        let near = false
-        let primed = false
         let stop: (() => void) | null = null
 
         const place = () => {
@@ -67,41 +66,36 @@ export const WorkIndex: FC = (): ReactNode => {
             }
         }
 
-        // Off-screen the lens is invisible: keep it on the pointer without animating.
-        const observer = new IntersectionObserver(([entry]) => {
-            near = entry.isIntersecting
-        }, { rootMargin: '25% 0px' })
-        observer.observe(section)
-
+        // Scrolling the section under a stationary mouse can enter without a pointermove.
+        const onEnter = (event: PointerEvent) => {
+            x = tx = event.clientX
+            y = ty = event.clientY
+            place()
+        }
         const onMove = (event: PointerEvent) => {
             tx = event.clientX
             ty = event.clientY
-            if (!near || !primed) {
-                x = tx
-                y = ty
-                primed = true
-                place()
-                return
-            }
             if (!stop) stop = addLoop(job)
         }
         const onLeave = () => {
-            primed = false
+            stop?.()
+            stop = null
         }
 
+        section.addEventListener('pointerenter', onEnter)
         section.addEventListener('pointermove', onMove, { passive: true })
         section.addEventListener('pointerleave', onLeave)
 
         return () => {
+            section.removeEventListener('pointerenter', onEnter)
             section.removeEventListener('pointermove', onMove)
             section.removeEventListener('pointerleave', onLeave)
-            observer.disconnect()
             stop?.()
         }
     }, [lensEnabled])
 
     return (
-        <section id='work' data-tone='ink' className='tone-ink relative'>
+        <section ref={sectionRef} id='work' data-tone='ink' className='tone-ink relative'>
             <div className='grid gap-6 px-5 pb-14 pt-28 sm:px-10 md:grid-cols-12 md:items-end md:pt-36'>
                 <h2 className='display text-display-lg font-bold md:col-span-7'>
                     Every project,<br />in detail<span aria-hidden className='ml-[0.06em] inline-block size-[0.3em] rounded-full bg-ember' />
@@ -125,7 +119,8 @@ export const WorkIndex: FC = (): ReactNode => {
                 ))}
             </ul>
 
-            {lensEnabled && (
+            {/* #work's content-visibility contains fixed descendants. Keep the lens in viewport coordinates. */}
+            {lensEnabled && createPortal(
                 <div
                     ref={lensRef}
                     aria-hidden
@@ -142,7 +137,8 @@ export const WorkIndex: FC = (): ReactNode => {
                             className='size-full object-cover'
                         />
                     )}
-                </div>
+                </div>,
+                document.body
             )}
 
             <div className='h-24 md:h-36' />
