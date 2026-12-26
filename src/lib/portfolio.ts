@@ -4,6 +4,8 @@ export interface PortfolioContact {
     email?: string
     linkedin?: string
     github?: string
+    x?: string
+    xUserId?: string
     resume?: string
     location?: string
     timeZone?: string
@@ -143,6 +145,8 @@ export const validatePortfolioData = (data: PortfolioData): PortfolioData => {
     }
     if (contact.linkedin !== undefined) assertHttpsUrl(contact.linkedin, 'Contact LinkedIn URL')
     if (contact.github !== undefined) assertHttpsUrl(contact.github, 'Contact GitHub URL')
+    if (contact.x !== undefined) assertHttpsUrl(contact.x, 'Contact X URL')
+    if (contact.xUserId && !/^\d+$/.test(contact.xUserId)) throw new Error('Contact X user id must be numeric')
     if (contact.resume !== undefined && !isLocalAsset(contact.resume)) {
         throw new Error('Contact resume must be a local asset')
     }

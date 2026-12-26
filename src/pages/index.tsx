@@ -54,7 +54,7 @@ const Home: FC<HomeProps> = ({ github, openSource }): ReactNode => (
             <Sequence openSource={openSource} />
             <Constellation openSource={openSource} />
             <WorkIndex />
-            {github && <Activity github={github} />}
+            {github && <Activity github={github} openSource={openSource} />}
             <Story />
             <Finale />
         </main>

@@ -155,7 +155,7 @@ The one chromatic body is no longer a fixed hue: every click on the page advance
 A three-tone world (ink, bone, accent) where the accent itself now cycles through three named hues, each with a muted text partner and a hairline.
 
 ### Primary
-- **Accent** (default **Ember**, `ember` `#ff5b2e`): the one chromatic body in any given moment. Primary buttons, the hero disc, the constellation's inner bodies, the `.` after the wordmark, list bullets on ink, focus rings, selection, scrollbar thumb, and full-bleed accent floods (manifesto, contact). Hover lifts to **Hot Ember** (`ember-hot`, `#ff7a52`). Every click on the page advances the accent to the next state: **Cobalt** (`accent-cobalt` `#5b8cff` / hot `accent-cobalt-hot` `#7da3ff`), then **Mustard** (`accent-mustard` `#e0a82e` / hot `accent-mustard-hot` `#ebbd55`), then back to ember. The swap is a 0.6s colour blend on registered `@property --ember` / `--ember-hot` / `--muted-on-ember` custom properties (`src/styles/globals.css`), not a hard snap. Ember is the resting default on first paint.
+- **Accent** (default **Ember**, `ember` `#ff5b2e`): the one chromatic body in any given moment. Primary buttons, the hero disc, the constellation's inner bodies, the `.` after the wordmark, list bullets on ink, focus rings on ink (ink on bone and accent grounds), selection, scrollbar thumb, and the full-bleed accent flood (manifesto). Hover lifts to **Hot Ember** (`ember-hot`, `#ff7a52`). Every click on the page advances the accent to the next state: **Cobalt** (`accent-cobalt` `#5b8cff` / hot `accent-cobalt-hot` `#7da3ff`), then **Mustard** (`accent-mustard` `#e0a82e` / hot `accent-mustard-hot` `#ebbd55`), then back to ember. The swap is a 0.6s colour blend on registered `@property --ember` / `--ember-hot` / `--muted-on-ember` custom properties (`src/styles/globals.css`), not a hard snap. Ember is the resting default on first paint.
 
 ### Neutral
 - **Ink** (`ink`): page ground and the ink flood; also the text colour on bone and accent floods.
@@ -169,7 +169,7 @@ A three-tone world (ink, bone, accent) where the accent itself now cycles throug
 ### Named Rules
 **The Tone-Owns-The-Section Rule.** Every section declares one tone (`data-tone="ink|bone|ember"`) and floods edge to edge. Text colour follows the tone: bone on ink, ink on bone, ink on accent. The fixed header reads the tone under it and inverts to match.
 
-**The One Body, Three States Rule.** The accent is the only chromatic colour live at any moment. It appears as a solid body (disc, planet, button, flood), never as a gradient, glow, or tint wash, and it cycles ember → cobalt → mustard on every click rather than holding a fixed hue — but only one state is ever on screen. On an accent flood, the accent role passes to ink.
+**The One Body, Three States Rule.** The accent is the only chromatic colour live at any moment. It appears as a solid body (disc, planet, button, flood), never as a gradient, glow, or tint wash (one exception: the sunrise over the contact horizon, whose ramp follows the active accent), and it cycles ember → cobalt → mustard on every click rather than holding a fixed hue — but only one state is ever on screen. On an accent flood, the accent role passes to ink.
 
 **The Accent-Text-On-Ink Rule.** The accent as text colour is legible only on ink, in whichever of its three states is active. On bone and accent grounds, the accent and bone are used as fills and bodies, not as text.
 
@@ -183,7 +183,7 @@ A three-tone world (ink, bone, accent) where the accent itself now cycles throug
 
 ### Hierarchy
 Every size is a Tailwind token defined in `globals.css` (`text-flood` … `text-micro`); literal sizes are off-system.
-- **Flood** (`text-flood`, 800, uppercase, line-height 0.92): the loudest statement on an accent flood (contact).
+- **Flood** (`text-flood`, 800, uppercase, line-height 0.92): the loudest statement on an accent flood.
 - **Display Large** (`text-display-lg`, 700): the eclipse title, story headline, project index titles.
 - **Display** (`text-display`, 700, balanced wrap): section headlines in sentence case, and now the pinned manifesto itself (uppercase, tracked -0.03em, on the accent flood mid-sequence).
 - **Heading** (`text-heading`, 700): the About/ section label, the bio's stacked chapter keys in the reading wave, and the contact email.
@@ -207,7 +207,7 @@ Full-bleed sections stacked vertically, each a flood of one tone, scrolled with 
 
 The hero is a single 100svh composition built around a Kepler-like orbit glyph: a disc, ring, and dot on elliptical guide paths that stretch toward the pointer as an attractor and spring back to their home pose, layered over the WebGL depth portrait. On click (or once introduced), the glyph flies a 1.8s dock flight (`cubic-bezier(0.45, 0, 0.15, 1)`) into the fixed header's `#dock-target` slot, where a static mini glyph (`.dock-mini`) then stands in for it.
 
-Below the hero, a single pinned scroll sequence (`sequence.tsx`) carries the manifesto through three phases without a hard section break: the manifesto flood collapses via `clip-path: circle()` into a disc, a sphere of real project screenshots (`.orbit-card`) orbits in its place, and the sequence ends in a big-bang expansion into the constellation (`.cn-field.is-born` growing from 0.35 scale). The constellation itself is a plexus of merged PRs on concentric orbits around a centre CTA, with the header's full-stop glyph flying out to join it as a guest body. The section is one screen: six chosen PRs sit beside the orbit as hairline rows led by the PR title (hovering a row lights its planet and ring), the orbits dissolve into the bone ground behind them, and the full list opens in a sheet from the right (`.pr-sheet`, 380ms in, 220ms out). The About/ section runs a reading wave: chapter keys are sticky-stacked at a fixed step while a short highlight sweeps through each block's prose as it centres. The page closes on a horizon finale: a CTA orb travels a parabolic path up from the skyline before the fixed top/end footer appears.
+Below the hero, a single pinned scroll sequence (`sequence.tsx`) carries the manifesto through three phases without a hard section break: the manifesto flood collapses via `clip-path: circle()` into a disc, a sphere of real project screenshots (`.orbit-card`) orbits in its place, and the sequence ends in a big-bang expansion into the constellation (`.cn-field.is-born` growing from 0.35 scale). The constellation itself is a plexus of merged PRs on concentric orbits around a centre CTA, with the header's full-stop glyph flying out to join it as a guest body. The section is one screen: six chosen PRs sit beside the orbit as hairline rows led by the PR title (hovering a row lights its planet and ring), the orbits dissolve into the bone ground behind them, and the full list opens in a sheet from the right (`.pr-sheet`, 380ms in, 220ms out). The About/ section runs a reading wave: chapter keys are sticky-stacked at a fixed step while a short highlight sweeps through each block's prose as it centres. The page closes on one screen: a grained sunrise rises over a curved horizon and stays in frame under a transparent header, the CTA orb flies a parabola and lands in the ring's gap as the link to message on X, the question hangs in the sky between header and glow (bone on the dark half of the ramp, never over the bright rim), and the line, email, copy button and link rows share one measure beside the ring (below it on phones). The page ends there, with no pinned hold, and the end footer carries only copyright, back to top, and place and time.
 
 This full choreography (pinning, the dock flight, the orbit sphere, the sequence, the constellation's flight) only runs under `richMotion` — a fine pointer, `prefers-reduced-motion: no-preference`, and `md`+ width. Under reduced motion or a coarse/narrow viewport, sections stop pinning, the hero glyph settles once and never docks, and the project orbit renders instead as a horizontal snap-scroll strip of cards (`overflow-x-auto`, `snap-x snap-mandatory`).
 
@@ -263,7 +263,7 @@ The system's central set piece. The manifesto flood collapses through a `clip-pa
 The About/ section's chapters are sticky-stacked keys (`text-heading`) at a fixed vertical step; each chapter's prose (`text-statement`) holds in place while a short accent-coloured wave sweeps through its words as it centres in view.
 
 ### Horizon Finale + Footer (signature)
-A CTA orb travels a parabolic path up the closing section as a horizon arc bulges across the viewport, before a fixed top/end footer strip appears once the finale has fully resolved.
+A CTA orb travels a parabolic path up the closing section as a horizon arc bulges across the viewport and the sunrise rises with it. The orb is always sized from the ring (0.347 of its radius), so ring, gap and disc keep their proportions at every width. The header drops its own call to action here. A fixed top/end footer strip appears once the finale has fully resolved.
 
 ## Do's and Don'ts
 
@@ -277,7 +277,7 @@ A CTA orb travels a parabolic path up the closing section as a horizon arc bulge
 
 ### Don't:
 - **Don't** tile projects or PRs as cards in a grid on a dark ground.
-- **Don't** add a second chromatic colour live at the same time as the accent, gradients on the accent, or glows.
+- **Don't** add a second chromatic colour live at the same time as the accent, gradients on the accent, or glows, outside the contact sunrise.
 - **Don't** set the accent or bone as text on bone or accent grounds.
 - **Don't** use drop shadows for elevation outside the bounded orbit-sequence exception.
 - **Don't** use uppercase outside the flood display and the pinned manifesto, or mono for labels and instructions.

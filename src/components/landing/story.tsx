@@ -42,14 +42,11 @@ const WINDOW = 14
 
 export const Story: FC = (): ReactNode => {
     const sectionRef = useRef<HTMLElement>(null)
-    const inviteRef = useRef<HTMLParagraphElement>(null)
     const waveJob = useRef<FrameJob>({})
     const splitJob = useRef<FrameJob>({})
-    const inviteJob = useRef<FrameJob>({})
 
     useRangeObserver(sectionRef, { read: () => waveJob.current.read?.(), write: () => waveJob.current.write?.() }, '80% 0px')
     useRangeObserver(sectionRef, { write: () => splitJob.current.write?.() }, '600px 0px')
-    useRangeObserver(inviteRef, { write: () => inviteJob.current.write?.() }, '0px 0px -20% 0px')
 
     // Each chapter's text holds still while a short accent wave reads through it character-by-character.
     useEffect(() => {
@@ -161,13 +158,6 @@ export const Story: FC = (): ReactNode => {
                 frameCancel = requestFrame(reflow)
             }
         }
-        inviteJob.current = {
-            write: () => {
-                if (inviteRef.current?.classList.contains('is-risen')) return
-                inviteRef.current?.classList.add('is-risen')
-            }
-        }
-
         let resizeTimer = 0
         const onResize = () => {
             window.clearTimeout(resizeTimer)
@@ -184,7 +174,6 @@ export const Story: FC = (): ReactNode => {
             frameCancel?.()
             waveJob.current = {}
             splitJob.current = {}
-            inviteJob.current = {}
         }
     }, [])
 
@@ -211,16 +200,6 @@ export const Story: FC = (): ReactNode => {
                     </Fragment>
                 ))}
             </div>
-
-            <p ref={inviteRef} className='bio-invite display mx-auto mt-[22svh] max-w-[18ch] text-center text-display font-bold'>
-                {'Want to build something together?'.split(' ').map((word, i) => (
-                    <Fragment key={word}>
-                        <span className='rise-mask'>
-                            <span className='rise' style={{ transitionDelay: `${(i * 0.06).toFixed(2)}s` }}>{word}</span>
-                        </span>{' '}
-                    </Fragment>
-                ))}
-            </p>
         </section>
     )
 }

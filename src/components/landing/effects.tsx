@@ -144,7 +144,10 @@ const GravityCursor: FC = (): ReactNode => {
                 nearest = null
                 nearestDistance = Infinity
                 currentDistance = Infinity
+                // The header's call to action is hidden inside the contact section.
+                const atContact = document.documentElement.dataset.section === 'contact'
                 for (const box of wellBounds) {
+                    if (box.fixed && atContact) continue
                     const distance = distanceToBox(box, scrollY, targetX, targetY)
                     if (distance < nearestDistance) {
                         nearest = box.el
@@ -330,6 +333,22 @@ export const Effects: FC = (): ReactNode => {
         }
         document.addEventListener('click', onClick)
 
+        // Skipped sections only estimate their height, which would leave an in-page jump short of its target.
+        // They lay out for real while the page travels.
+        let jumpTimer = 0
+        const endJump = () => {
+            window.clearTimeout(jumpTimer)
+            root.classList.remove('is-jumping')
+        }
+        const onJump = (event: MouseEvent) => {
+            if (!(event.target instanceof Element) || !event.target.closest('a[href^="#"]')) return
+            root.classList.add('is-jumping')
+            window.clearTimeout(jumpTimer)
+            jumpTimer = window.setTimeout(endJump, 4000)
+        }
+        document.addEventListener('click', onJump, true)
+        document.addEventListener('scrollend', endJump)
+
         // Adaptive downgrade: if a device still hits sustained severe long tasks after intro settles,
         // switch CSS animations off automatically without probing WebGL synchronously at startup.
         let perfObserver: PerformanceObserver | null = null
@@ -359,6 +378,9 @@ export const Effects: FC = (): ReactNode => {
 
         return () => {
             document.removeEventListener('click', onClick)
+            document.removeEventListener('click', onJump, true)
+            document.removeEventListener('scrollend', endJump)
+            endJump()
             perfObserver?.disconnect()
         }
     }, [])

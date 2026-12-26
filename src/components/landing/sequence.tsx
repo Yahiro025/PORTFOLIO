@@ -1,7 +1,9 @@
 import type { FC, ReactNode } from 'react'
+import type { InfiniteMenuHandle, InfiniteMenuItem } from '@/components/landing/infinite-menu'
 import type { FrameJob } from '@/lib/frame'
 import type { OpenSourceContribution, OpenSourceProps, OrbitCard } from '@/types'
 
+import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUpRight, ChevronRight, X } from 'lucide-react'
 
@@ -9,8 +11,11 @@ import { cn, joinNames } from '@/lib/utils'
 import { addLoop } from '@/lib/frame'
 import { useRangeObserver } from '@/lib/hooks'
 import { isLowPowerDevice, prefersReducedMotion, richMotion } from '@/lib/motion'
+import { tileCrop, tileSrc } from '@/lib/orbit-items'
 import { curveAt } from '@/lib/physics'
 import { ORBIT_CARDS, projects } from '@/constants/client'
+
+const InfiniteMenu = dynamic(() => import('@/components/landing/infinite-menu').then(mod => mod.InfiniteMenu), { ssr: false })
 
 interface Caption {
     title: string
@@ -81,7 +86,7 @@ const Manifesto: FC<OpenSourceProps> = ({ openSource }): ReactNode => (
 )
 
 const StaticStrip: FC<OpenSourceProps> = ({ openSource }): ReactNode => (
-    <section aria-label='Project screens' className='tone-ink py-16'>
+    <section aria-label='Project screens' data-tone='ink' className='tone-ink py-16'>
         <ul className='no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 sm:px-10'>
             {ORBIT_CARDS.filter(card => !card.id.endsWith('-m1')).slice(0, 10).map(card => {
                 const caption = captionFor(card, openSource.contributions)
@@ -112,8 +117,67 @@ const StaticStrip: FC<OpenSourceProps> = ({ openSource }): ReactNode => (
     </section>
 )
 
+// Phones and tablets get the same sphere in the page flow: swipe across to spin it, up or down to keep scrolling.
+const TouchMenu: FC<{ items: InfiniteMenuItem[]; onUnavailable: () => void }> = ({ items, onUnavailable }): ReactNode => {
+    const rootRef = useRef<HTMLElement>(null)
+    const menuRef = useRef<InfiniteMenuHandle | null>(null)
+    const shownRef = useRef(false)
+    const [near, setNear] = useState(false)
+
+    const start = () => {
+        if (!shownRef.current || !menuRef.current) return
+        menuRef.current.playIntro()
+        menuRef.current.setRunning(true)
+    }
+
+    useEffect(() => {
+        const root = rootRef.current
+        if (!root) return
+        const loader = new IntersectionObserver(([entry]) => {
+            if (!entry.isIntersecting) return
+            setNear(true)
+            loader.disconnect()
+        }, { rootMargin: '100% 0px' })
+        const observer = new IntersectionObserver(([entry]) => {
+            if (entry.intersectionRatio >= 0.3 && !shownRef.current) {
+                shownRef.current = true
+                start()
+            } else if (!entry.isIntersecting && shownRef.current) {
+                shownRef.current = false
+                menuRef.current?.setRunning(false)
+            }
+        }, { threshold: [0, 0.3] })
+        loader.observe(root)
+        observer.observe(root)
+
+        return () => {
+            loader.disconnect()
+            observer.disconnect()
+        }
+    }, [])
+
+    return (
+        <section ref={rootRef} aria-label='Project screens' data-tone='ink' className='tone-ink h-[86svh]'>
+            {near && (
+                <InfiniteMenu
+                    items={items}
+                    scrollable
+                    onReady={handle => {
+                        menuRef.current = handle
+                        start()
+                    }}
+                    onUnavailable={onUnavailable}
+                />
+            )}
+        </section>
+    )
+}
+
 export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
     const [rich, setRich] = useState<boolean | null>(null)
+    // Whether this device gets the sphere, and whether it is close enough to be worth loading.
+    const [sphere, setSphere] = useState(false)
+    const [near, setNear] = useState(false)
     const [focused, setFocused] = useState<OrbitCard | null>(null)
     const [slide, setSlide] = useState(0)
     const wrapRef = useRef<HTMLDivElement>(null)
@@ -127,12 +191,13 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
     const ringSpinRef = useRef<HTMLDivElement>(null)
     const satRef = useRef<HTMLElement>(null)
     const layerRef = useRef<HTMLDivElement>(null)
-    const worldRef = useRef<HTMLDivElement>(null)
+    const menuRef = useRef<InfiniteMenuHandle | null>(null)
     const hintRef = useRef<HTMLDivElement>(null)
     const overlayRef = useRef<HTMLDivElement>(null)
     const openFocusRef = useRef<(index: number) => void>(() => {})
     const closeFocusRef = useRef<() => void>(() => {})
     const placeFocusRef = useRef<() => void>(() => {})
+    const syncMenuRef = useRef<() => void>(() => {})
     const slideCountRef = useRef(0)
     const floodJobRef = useRef<FrameJob>({})
 
@@ -141,7 +206,37 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         write: () => floodJobRef.current.write?.()
     }, '100% 0px')
 
-    useEffect(() => setRich(richMotion()), [])
+    useEffect(() => {
+        setRich(richMotion())
+        setSphere(!prefersReducedMotion() && !isLowPowerDevice())
+    }, [])
+
+    useEffect(() => {
+        const wrap = wrapRef.current
+        if (!wrap || !rich) return
+        const observer = new IntersectionObserver(([entry]) => {
+            if (!entry.isIntersecting) return
+            setNear(true)
+            observer.disconnect()
+        }, { rootMargin: '0px 0px -15% 0px' })
+        observer.observe(wrap)
+
+        return () => observer.disconnect()
+    }, [rich])
+
+    const items = useMemo<InfiniteMenuItem[]>(() => ORBIT_CARDS.map(card => {
+        const caption = captionFor(card, openSource.contributions)
+
+        return {
+            image: tileSrc(card),
+            detail: card.src,
+            crop: tileCrop(card),
+            group: card.ref,
+            title: caption.title,
+            description: caption.detail,
+            link: caption.href ?? caption.source
+        }
+    }), [openSource])
 
     // Words rise, the strike and underline draw on entry, and reset when scrolled back above.
     useEffect(() => {
@@ -327,7 +422,7 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         if (focused) placeFocusRef.current()
     }, [focused])
 
-    // Lazy-load the 3D orbit sphere runtime ONLY on capable desktop devices.
+    // The scroll choreography loads only on capable desktop devices.
     useEffect(() => {
         if (!rich) return
         const wrap = wrapRef.current
@@ -339,9 +434,8 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
         const ringEl = ringElRef.current
         const ringSpin = ringSpinRef.current
         const layer = layerRef.current
-        const world = worldRef.current
         const hint = hintRef.current
-        if (!wrap || !stage || !flood || !disc || !manifest || !ringField || !ringEl || !ringSpin || !layer || !world || !hint) return
+        if (!wrap || !stage || !flood || !disc || !manifest || !ringField || !ringEl || !ringSpin || !layer || !hint) return
 
         let disposed = false
         let cleanup: (() => void) | null = null
@@ -358,8 +452,8 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                 ringEl,
                 ringSpin,
                 layer,
-                world,
                 hint,
+                getMenu: () => menuRef.current,
                 getOverlay: () => overlayRef.current,
                 getSlideCount: () => slideCountRef.current,
                 setFocused,
@@ -372,6 +466,8 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                     openFocusRef.current = controls.openFocus
                     closeFocusRef.current = controls.closeFocus
                     placeFocusRef.current = controls.placeFocus
+                    syncMenuRef.current = controls.sync
+                    controls.sync()
                 }
             })
         })
@@ -407,8 +503,18 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                 </svg>
 
                 <div ref={stageRef} data-tone='ember' className='seq-stage relative'>
-                    <div ref={layerRef} aria-hidden className='orbit-layer'>
-                        <div ref={worldRef} className='orbit-world' />
+                    <div ref={layerRef} className={cn('orbit-layer', focused && 'is-previewing')}>
+                        {rich && sphere && near && (
+                            <InfiniteMenu
+                                items={items}
+                                onItemClick={(_, index) => openFocusRef.current(index)}
+                                onReady={handle => {
+                                    menuRef.current = handle
+                                    if (handle) syncMenuRef.current()
+                                }}
+                                onUnavailable={() => setSphere(false)}
+                            />
+                        )}
                     </div>
 
                     <div ref={discRef} aria-hidden className='seq-disc' />
@@ -452,6 +558,7 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
 
             {focused && caption && current && (
                 <>
+                    <div aria-hidden onClick={() => closeFocusRef.current()} className='orbit-backdrop fixed inset-0 z-[49]' />
                     <div ref={overlayRef} className='orbit-focus fixed z-50 overflow-hidden rounded-[14px] bg-ink-2 shadow-[0_24px_80px_-20px_rgba(0,0,0,0.75)]'>
                         {slides.map((card, index) => (
                             <img
@@ -519,7 +626,8 @@ export const Sequence: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
                 </>
             )}
 
-            {rich === false && <StaticStrip openSource={openSource} />}
+            {rich === false && sphere && <TouchMenu items={items} onUnavailable={() => setSphere(false)} />}
+            {rich !== null && !sphere && <StaticStrip openSource={openSource} />}
         </>
     )
 }

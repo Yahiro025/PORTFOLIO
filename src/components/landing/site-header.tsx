@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { requestFrame } from '@/lib/frame'
 import { CONTACT } from '@/constants/client'
 
-export type Tone = 'ink' | 'bone' | 'ember'
+export type Tone = 'ink' | 'bone' | 'ember' | 'sky'
 
 interface SectionBound {
     el: HTMLElement
@@ -27,7 +27,6 @@ export const SiteHeader: FC = (): ReactNode => {
     const [menuOpen, setMenuOpen] = useState(false)
 
     useEffect(() => {
-        const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-tone]'))
         let bounds: SectionBound[] = []
         let boundsDirty = true
         let lastSection = ''
@@ -38,6 +37,8 @@ export const SiteHeader: FC = (): ReactNode => {
 
         const refreshBounds = () => {
             const scrollY = window.scrollY
+            // Queried each time: the project sphere mounts after the header does.
+            const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-tone]'))
             bounds = sections.map(el => {
                 // Sticky sequence stage spans from its static start to its parent's bottom.
                 if (el.classList.contains('seq-stage') && el.parentElement) {
@@ -58,6 +59,8 @@ export const SiteHeader: FC = (): ReactNode => {
                     bottom: rect.bottom + scrollY
                 }
             })
+            // The clear stretch over the sunrise reaches up into the section before it, so it is matched first.
+            bounds.sort((a, b) => Number(b.el.dataset.tone === 'sky') - Number(a.el.dataset.tone === 'sky'))
             boundsDirty = false
         }
 
@@ -79,6 +82,7 @@ export const SiteHeader: FC = (): ReactNode => {
                 if (!hasSection || section !== lastSection) {
                     if (hasSection) window.dispatchEvent(new Event('gravity:section'))
                     lastSection = section
+                    document.documentElement.dataset.section = section
                     hasSection = true
                 }
             }
@@ -129,13 +133,14 @@ export const SiteHeader: FC = (): ReactNode => {
         }
     }, [])
 
-    const onDark = tone === 'ink'
+    const onDark = tone === 'ink' || tone === 'sky'
 
     return (
         <header
             className={cn(
                 'fixed inset-x-0 top-0 z-50 [contain:layout_style] transition-colors duration-150',
                 tone === 'ink' && 'bg-ink text-bone',
+                tone === 'sky' && cn('text-bone', menuOpen && 'bg-ink'),
                 tone === 'bone' && 'bg-bone text-ink',
                 tone === 'ember' && 'bg-ember text-ink'
             )}
@@ -167,7 +172,7 @@ export const SiteHeader: FC = (): ReactNode => {
                     aria-expanded={menuOpen}
                     aria-controls='site-nav'
                     onClick={() => setMenuOpen(open => !open)}
-                    className='order-1 ml-auto rounded-full px-2.5 py-2 text-small md:hidden'
+                    className='header-menu order-1 ml-auto rounded-full px-2.5 py-2 text-small md:hidden'
                 >
                     Menu
                 </button>
@@ -177,7 +182,7 @@ export const SiteHeader: FC = (): ReactNode => {
                     aria-label='Primary'
                     onClick={() => setMenuOpen(false)}
                     className={cn(
-                        'order-2 w-full pt-2 md:ml-auto md:w-auto md:pt-0',
+                        'header-nav order-2 w-full pt-2 md:ml-auto md:w-auto md:pt-0',
                         menuOpen ? 'flex' : 'hidden md:flex'
                     )}
                 >
@@ -216,7 +221,7 @@ export const SiteHeader: FC = (): ReactNode => {
                     href='#contact'
                     data-gravity-well
                     className={cn(
-                        'order-1 whitespace-nowrap rounded-full px-4 py-2.5 text-small font-semibold transition-[background-color,color,translate,scale] duration-[160ms] ease-[var(--ease-out)] hover:-translate-y-px active:scale-[0.97] sm:px-5 md:order-3',
+                        'header-cta order-1 whitespace-nowrap rounded-full px-4 py-2.5 text-small font-semibold transition-[background-color,color,translate,scale] duration-[160ms] ease-[var(--ease-out)] hover:-translate-y-px active:scale-[0.97] sm:px-5 md:order-3',
                         onDark ? 'bg-ember text-ink hover:bg-ember-hot' : 'bg-ink text-bone hover:bg-ink-2'
                     )}
                 >

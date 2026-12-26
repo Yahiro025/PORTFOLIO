@@ -1,9 +1,25 @@
 import type { FC, ReactNode } from 'react'
-import type { GitHubSnapshot } from '@/types'
+import type { FrameJob } from '@/lib/frame'
+import type { RibbonWeek } from '@/lib/ribbon'
+import type { GitHubSnapshot, OpenSourceSnapshot } from '@/types'
 
-import { useEffect, useRef } from 'react'
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react'
 import { ArrowUpRight } from 'lucide-react'
 
+import { ActivityRibbon } from '@/components/landing/activity-ribbon'
+import { addLoop } from '@/lib/frame'
+import { clamp01, isLowPowerDevice, prefersReducedMotion, smoothstep } from '@/lib/motion'
+import {
+    activityStats,
+    countPerWeek,
+    weekLabel,
+    weeklyContributions
+} from '@/lib/ribbon'
 import { CONTACT } from '@/constants/client'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -14,71 +30,136 @@ const shortDate = (iso: string) => {
     return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`
 }
 
-const DOT_TONE = [
-    'stroke-ink/15',
-    'stroke-ember/30',
-    'stroke-ember/55',
-    'stroke-ember/80',
-    'stroke-ember'
-]
+const SWEEP_MS = 1900
 
-const CELL = 10
-const GAP = 3
-const CALENDAR_HEIGHT = 7 * (CELL + GAP) - GAP
-const LABEL_PAD_LEFT = 30
-const LABEL_PAD_TOP = 18
-const WEEKDAY_HINTS = [
-    { label: 'Mon', row: 1 },
-    { label: 'Wed', row: 3 },
-    { label: 'Fri', row: 5 }
-]
-const LEGEND_TONE = ['bg-ink/15', 'bg-ember/30', 'bg-ember/55', 'bg-ember/80', 'bg-ember']
+interface ActivityProps {
+    github: GitHubSnapshot
+    openSource: OpenSourceSnapshot
+}
 
-export const Activity: FC<{ github: GitHubSnapshot }> = ({ github }): ReactNode => {
-    const scrollerRef = useRef<HTMLDivElement>(null)
-    const { startDate, startWeekday, days } = github.contributions
+interface WeeklyRibbonProps {
+    weeks: RibbonWeek[]
+    merged: number[]
+    stats: { label: string; value: string; note?: string }[]
+}
 
-    // Recent weeks first on narrow screens.
+const dayCount = (days: number) => `${days} day${days === 1 ? '' : 's'}`
+
+// The chart plays from the first week to the latest each time it scrolls up into view, until someone takes over.
+const WeeklyRibbon: FC<WeeklyRibbonProps> = ({ weeks, merged, stats }): ReactNode => {
+    const last = weeks.length - 1
+    const [index, setIndex] = useState(last)
+    const rootRef = useRef<HTMLDivElement>(null)
+    const cancelSweep = useRef<() => void>(() => {})
+    const points = useMemo(() => weeks.map((week, i) => ({
+        label: weekLabel(week),
+        value: week.value,
+        total: week.total,
+        merged: merged[i],
+        partial: i === last && week.days < 7
+    })), [weeks, merged, last])
+
     useEffect(() => {
-        const node = scrollerRef.current
-        if (node) node.scrollLeft = node.scrollWidth
-    }, [])
-
-    // The first week is partial: it ends on Saturday, then every column is a full Sunday-Saturday week.
-    const firstWeekLength = 7 - startWeekday
-    const weekCount = days.length === 0
-        ? 0
-        : 1 + Math.ceil(Math.max(0, days.length - firstWeekLength) / 7)
-    const calendarWidth = weekCount * (CELL + GAP) - GAP
-    const levelPaths: string[][] = DOT_TONE.map(() => [])
-    const monthLabels: { column: number; month: number }[] = []
-    const date = new Date(`${startDate}T00:00:00Z`)
-    days.forEach(([, level], index) => {
-        const column = index < firstWeekLength ? 0 : 1 + Math.floor((index - firstWeekLength) / 7)
-        const x = column * (CELL + GAP) + CELL / 2
-        const y = ((startWeekday + index) % 7) * (CELL + GAP) + CELL / 2
-        levelPaths[level]?.push(`M${x},${y}h0`)
-
-        if (index === 0 || date.getUTCDate() === 1) {
-            const previous = monthLabels[monthLabels.length - 1]
-            if (previous && column - previous.column < 2) monthLabels.pop()
-            monthLabels.push({ column, month: date.getUTCMonth() })
+        const root = rootRef.current
+        if (!root || prefersReducedMotion() || isLowPowerDevice() || typeof IntersectionObserver === 'undefined') return
+        let stop: (() => void) | null = null
+        let startedAt = 0
+        const halt = () => {
+            stop?.()
+            stop = null
         }
-        date.setUTCDate(date.getUTCDate() + 1)
-    })
-    const chartWidth = LABEL_PAD_LEFT + calendarWidth + GAP
-    const chartHeight = LABEL_PAD_TOP + CALENDAR_HEIGHT
+        cancelSweep.current = halt
+        const job: FrameJob = {
+            write: () => {
+                const t = clamp01((performance.now() - startedAt) / SWEEP_MS)
+                setIndex(Math.round(last * smoothstep(t)))
+                if (t >= 1) halt()
+            }
+        }
+        // content-visibility can swallow the first off-screen report, so arm straight away when below the fold.
+        const section = root.closest('section')
+        let armed = section !== null && section.getBoundingClientRect().top > window.innerHeight
+        if (armed) setIndex(0)
+
+        const observer = new IntersectionObserver(([entry]) => {
+            if (!entry.isIntersecting && entry.boundingClientRect.top > 0) {
+                halt()
+                armed = true
+                setIndex(0)
+            } else if (armed && entry.intersectionRatio >= 0.5) {
+                armed = false
+                startedAt = performance.now()
+                stop = addLoop(job)
+            }
+        }, { threshold: [0, 0.5] })
+        observer.observe(root)
+
+        return () => {
+            observer.disconnect()
+            halt()
+        }
+    }, [last])
 
     return (
-        <section id='activity' data-tone='bone' className='tone-bone px-5 py-28 sm:px-10 md:py-36'>
+        <div ref={rootRef} className='mt-14'>
+            <ActivityRibbon
+                label='Contributions per week'
+                unit='contributions'
+                data={points}
+                index={index}
+                onIndexChange={next => {
+                    cancelSweep.current()
+                    setIndex(next)
+                }}
+            >
+                <dl className='activity-ribbon__stats'>
+                    {stats.map(stat => (
+                        <div key={stat.label}>
+                            <dt>{stat.label}</dt>
+                            <dd>{stat.value}{stat.note && <small> {stat.note}</small>}</dd>
+                        </div>
+                    ))}
+                </dl>
+            </ActivityRibbon>
+        </div>
+    )
+}
+
+export const Activity: FC<ActivityProps> = ({ github, openSource }): ReactNode => {
+    const { weeks, merged, stats } = useMemo(() => {
+        const weeks = weeklyContributions(github.contributions)
+        const { currentStreak, longestStreak, activeDays } = activityStats(github.contributions)
+
+        return {
+            weeks,
+            merged: countPerWeek(weeks, openSource.contributions.flatMap(repo => repo.prs.map(pr => pr.mergedAt))),
+            // A streak that has just reset says nothing worth a slot.
+            stats: [
+                ...(currentStreak > 1 ? [{ label: 'Current streak', value: dayCount(currentStreak) }] : []),
+                { label: 'Longest streak', value: dayCount(longestStreak) },
+                { label: 'Active days', value: String(activeDays) },
+                { label: 'Open-source merges', value: String(openSource.prCount), note: `across ${openSource.repoCount} project${openSource.repoCount === 1 ? '' : 's'}` }
+            ]
+        }
+    }, [github.contributions, openSource])
+
+    return (
+        <section id='activity' data-tone='bone' className='tone-bone px-5 pb-28 pt-24 sm:px-10 md:pb-36 md:pt-28'>
             <div className='grid gap-8 md:grid-cols-12 md:items-end'>
-                <h2 className='display text-display font-bold md:col-span-6'>
-                    In the commit log<span aria-hidden className='ml-[0.06em] inline-block size-[0.3em] rounded-full bg-ember' />
-                </h2>
+                <div className='md:col-span-6'>
+                    <p className='mb-5 flex items-center gap-[0.32em] text-heading font-bold tracking-[-0.03em] md:mb-7'>
+                        <svg viewBox='0 0 24 24' fill='currentColor' aria-hidden className='size-[1.05em] shrink-0'>
+                            <path d='M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12' />
+                        </svg>
+                        GitHub
+                    </p>
+                    <h2 className='display text-display font-bold'>
+                        In the commit log<span aria-hidden className='ml-[0.06em] inline-block size-[0.3em] rounded-full bg-ember' />
+                    </h2>
+                </div>
                 <div className='flex flex-col items-start gap-5 md:col-span-5 md:col-start-8'>
                     <p className='text-lead leading-relaxed text-muted-bone'>
-                        <span className='font-semibold text-ink tabular'>{github.totalContributions.toLocaleString('en-US')}</span> contributions in the last year across{' '}
-                        <span className='font-semibold text-ink tabular'>{github.publicRepos}</span> public repositories on GitHub.
+                        <span className='font-semibold text-ink tabular'>{github.publicRepos}</span> public repositories on GitHub, and a year of commits.
                     </p>
                     <div className='flex flex-wrap items-center gap-x-5 gap-y-2'>
                         <a
@@ -95,44 +176,7 @@ export const Activity: FC<{ github: GitHubSnapshot }> = ({ github }): ReactNode 
                 </div>
             </div>
 
-            {days.length > 0 && (
-                <>
-                    <div ref={scrollerRef} role='region' aria-label='Contribution calendar' tabIndex={0} className='no-scrollbar mt-14 overflow-x-auto'>
-                        <svg
-                            role='img'
-                            aria-label={`Contribution calendar: ${github.totalContributions} contributions in the last year`}
-                            viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-                            width={chartWidth}
-                            height={chartHeight}
-                            fill='none'
-                            strokeWidth={CELL}
-                            strokeLinecap='square'
-                            className='block h-auto w-full min-w-[52rem] text-muted-bone'
-                        >
-                            <g fill='currentColor' fontSize={9}>
-                                {monthLabels.map(({ column, month }) => (
-                                    <text key={`${column}-${month}`} x={LABEL_PAD_LEFT + column * (CELL + GAP) + (column === weekCount - 1 ? CELL : 0)} y={12} textAnchor={column === weekCount - 1 ? 'end' : 'start'}>{MONTHS[month]}</text>
-                                ))}
-                                {WEEKDAY_HINTS.map(({ label, row }) => (
-                                    <text key={label} x={LABEL_PAD_LEFT - 6} y={LABEL_PAD_TOP + row * (CELL + GAP) + CELL / 2} textAnchor='end' dominantBaseline='central'>{label}</text>
-                                ))}
-                            </g>
-                            <g transform={`translate(${LABEL_PAD_LEFT} ${LABEL_PAD_TOP})`}>
-                                {DOT_TONE.map((tone, level) => (
-                                    <path key={tone} className={tone} d={levelPaths[level]?.join('')} />
-                                ))}
-                            </g>
-                        </svg>
-                    </div>
-                    <div className='mt-3 flex items-center justify-end gap-1.5 text-micro text-muted-bone'>
-                        <span>Less</span>
-                        {LEGEND_TONE.map(tone => (
-                            <span key={tone} aria-hidden className={`size-2.5 rounded-[2px] ${tone}`} />
-                        ))}
-                        <span>More</span>
-                    </div>
-                </>
-            )}
+            {weeks.length > 1 && <WeeklyRibbon weeks={weeks} merged={merged} stats={stats} />}
 
             <ul className='mt-16 grid border-t border-bone-line md:grid-cols-2 md:gap-x-10'>
                 {github.repos.map(repo => (

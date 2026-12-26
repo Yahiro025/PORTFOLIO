@@ -16,6 +16,9 @@ export const CONTACT = {
     email: 'bennettpayoyo3.14@gmail.com',
     linkedin: 'https://www.linkedin.com/in/bennett-payoyo/',
     github: 'https://github.com/Yahiro025',
+    x: 'https://x.com/yahiro025',
+    // Numeric account id. X's compose link only accepts this, not the handle; empty falls back to the profile.
+    xUserId: '2099037854009802752',
     resume: '/resume.pdf',
     location: 'Metro Manila, Philippines',
     timeZone: 'Asia/Manila'

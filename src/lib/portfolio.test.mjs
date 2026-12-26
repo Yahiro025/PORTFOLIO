@@ -339,7 +339,7 @@ test('folio validates its constants at import time', async () => {
 })
 
 test('contact links are valid HTTPS URLs and the resume is a local asset', () => {
-    for (const url of [CONTACT.linkedin, CONTACT.github]) {
+    for (const url of [CONTACT.linkedin, CONTACT.github, CONTACT.x]) {
         assert.equal(new URL(url).protocol, 'https:')
     }
 

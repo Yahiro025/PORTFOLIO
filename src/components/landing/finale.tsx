@@ -1,7 +1,7 @@
 import type { FC, ReactNode } from 'react'
 import type { FrameJob } from '@/lib/frame'
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 import {
     ArrowUp,
@@ -24,13 +24,18 @@ const FLIGHT_MS = 1500
 const R_SMALL = 0.02
 const R_LARGE = 0.125
 
+// X's documented compose link opens a new message straight away.
+const DM_URL = CONTACT.xUserId ? `https://x.com/messages/compose?recipient_id=${CONTACT.xUserId}` : CONTACT.x
+const INVITE = [['Want', 'to', 'build'], ['something', 'together?']]
+
 export const Finale: FC = (): ReactNode => {
     const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle')
-    const time = useManilaTime()
     const wrapRef = useRef<HTMLElement>(null)
     const skyRef = useRef<HTMLDivElement>(null)
     const ringRef = useRef<HTMLDivElement>(null)
+    const inviteRef = useRef<HTMLHeadingElement>(null)
     const orbRef = useRef<HTMLAnchorElement>(null)
+    const emailRef = useRef<HTMLAnchorElement>(null)
     const jobRef = useRef<FrameJob>({})
     const copyTimer = useRef<number | null>(null)
     const mounted = useRef(true)
@@ -63,6 +68,7 @@ export const Finale: FC = (): ReactNode => {
             const y = orbPath(g) * vh
             const scale = (R_SMALL + (R_LARGE - R_SMALL) * Math.pow(g, 1.6)) / R_LARGE
             orb.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`
+            orb.classList.toggle('is-live', g > 0)
             orb.classList.toggle('is-front', g >= ORB_PATH.apexAt)
             orb.classList.toggle('is-cta', g > 0.86)
         }
@@ -70,7 +76,6 @@ export const Finale: FC = (): ReactNode => {
         // Reduced-motion and low-power devices render settled immediately with zero scroll-driven mutations.
         if (staticMode) {
             sky.style.transform = 'scaleY(1)'
-            ring.style.opacity = '1'
             ring.style.transform = 'scale(1)'
             setOrb(1)
 
@@ -106,7 +111,6 @@ export const Finale: FC = (): ReactNode => {
         // One scaleY() raises the horizon curve and its glow together, with no per-frame clip-path.
         let rect: DOMRect | null = null
         let lastArc = ''
-        let lastRingOpacity = ''
         let lastRingTransform = ''
 
         let settledJump = false
@@ -118,17 +122,14 @@ export const Finale: FC = (): ReactNode => {
                 sky.style.transform = nextArc
             }
 
-            const nextOpacity = e.toFixed(2)
-            if (nextOpacity !== lastRingOpacity) {
-                lastRingOpacity = nextOpacity
-                ring.style.opacity = nextOpacity
-            }
-
             const nextTransform = `scale(${(0.7 + 0.3 * e).toFixed(3)})`
             if (nextTransform !== lastRingTransform) {
                 lastRingTransform = nextTransform
                 ring.style.transform = nextTransform
             }
+
+            // The question arrives in the dark, then the light comes up behind it.
+            if (e > 0.4) inviteRef.current?.classList.add('is-risen')
 
             // Anchor jumps directly into #contact or the bottom settle the CTA orb immediately.
             if (jumped && e >= 0.85 && !flightStart) {
@@ -187,95 +188,108 @@ export const Finale: FC = (): ReactNode => {
             await navigator.clipboard.writeText(CONTACT.email)
             if (!mounted.current) return
             setCopy('done')
+            copyTimer.current = window.setTimeout(() => {
+                copyTimer.current = null
+                setCopy('idle')
+            }, 2200)
         } catch {
-            if (!mounted.current) return
+            if (!mounted.current || !emailRef.current) return
+            // Leaves the address selected, so a manual copy is one keystroke or long-press away.
+            window.getSelection()?.selectAllChildren(emailRef.current)
             setCopy('failed')
         }
-        if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
-        copyTimer.current = window.setTimeout(() => {
-            copyTimer.current = null
-            setCopy('idle')
-        }, 2200)
     }
 
+    const [mailbox, domain] = CONTACT.email.split('@')
+
     return (
-        <section ref={wrapRef} id='contact' data-tone='bone' className='finale relative bg-bone'>
-            <div className='relative bg-bone'>
-                <div className='finale-stage sticky top-0 h-[100svh] bg-bone [clip-path:inset(-100svh_0_0_0)]'>
-                    {/* The sky reaches up over the end of the story; the dome cuts the horizon out of it. */}
-                    <div ref={skyRef} aria-hidden className='finale-sky'>
-                        <svg viewBox='0 0 1000 140' preserveAspectRatio='none'>
-                            <path d='M0,140 A900,415.5 0 0 1 1000,140 L1000,160 L0,160 Z' fill='var(--bone)' />
-                        </svg>
-                    </div>
+        <section ref={wrapRef} id='contact' aria-labelledby='contact-heading' className='finale'>
+            {/* The night carries on above the horizon; the header turns clear over it, then solid again if the question scrolls beneath it. */}
+            <div data-tone='sky' aria-hidden className='finale-clear' />
+            <div data-tone='ink' aria-hidden className='finale-band' />
+            <div ref={skyRef} aria-hidden className='finale-sky'>
+                <svg viewBox='0 0 1000 140' preserveAspectRatio='none'>
+                    <path d='M0,140 A900,415.5 0 0 1 1000,140 L1000,160 L0,160 Z' fill='var(--bone)' />
+                </svg>
+            </div>
+
+            <h2 ref={inviteRef} id='contact-heading' className='finale-invite display font-bold'>
+                {INVITE.map((words, row) => (
+                    <span key={words[0]} className='finale-invite-row'>
+                        {words.map((word, i) => (
+                            <Fragment key={word}>
+                                {i > 0 && ' '}
+                                <span className='rise-mask'>
+                                    <span className='rise' style={{ transitionDelay: `${((row * 3 + i) * 0.06).toFixed(2)}s` }}>{word}</span>
+                                </span>
+                            </Fragment>
+                        ))}{' '}
+                    </span>
+                ))}
+            </h2>
+
+            <div data-tone='bone' className='finale-body'>
+                <div className='finale-emblem'>
                     <div ref={ringRef} aria-hidden className='finale-ring' />
                     <a
                         ref={orbRef}
-                        href={`mailto:${CONTACT.email}?subject=Let%E2%80%99s%20build%20something`}
+                        href={DM_URL}
+                        target='_blank'
+                        rel='noreferrer'
                         data-gravity-well
                         data-cursor-invert
                         className='finale-orb'
-                        aria-label={`Email Bennett at ${CONTACT.email}`}
+                        aria-label='DM me on X, @yahiro025'
                     >
-                        <span aria-hidden>Let’s<br /><em>talk!</em></span>
+                        <span aria-hidden>DM me<br /><em>on X</em></span>
                     </a>
-                    <p className='absolute inset-x-0 top-[14svh] z-[2] px-5 text-center text-lead text-muted-bone'>
-                        Internships, freelance builds, or an open-source bug you want fixed.
-                    </p>
                 </div>
 
-                <div aria-hidden className='h-[45svh] bg-bone' />
-            </div>
-
-            <div className='relative -mt-px bg-bone px-5 pb-28 pt-12 text-ink sm:px-10'>
-                <div className='flex flex-col items-center gap-6 text-center'>
+                <div className='finale-copy'>
+                    <p className='finale-line'>I’m open to internships and freelance work.</p>
                     <a
+                        ref={emailRef}
                         href={`mailto:${CONTACT.email}`}
-                        className='display break-all text-heading font-bold underline decoration-[0.06em] underline-offset-[0.16em] transition-[text-decoration-color] hover:decoration-[var(--ember)]'
+                        className='finale-email display font-bold underline decoration-[0.06em] underline-offset-[0.16em] transition-[text-decoration-color] hover:decoration-[var(--ember)]'
                     >
-                        {CONTACT.email}
+                        {mailbox}<wbr />@{domain}
                     </a>
-                    <button
-                        type='button'
-                        onClick={copyEmail}
-                        className='inline-flex items-center gap-2 rounded-full bg-ink px-5 py-3 text-small font-semibold text-bone transition-[background-color,scale] duration-[160ms] ease-[var(--ease-out)] hover:bg-ink-2 active:scale-[0.97]'
-                    >
-                        {copy === 'done' ? <Check className='size-4' aria-hidden /> : <Copy className='size-4' aria-hidden />}
-                        {copy === 'done' ? 'Copied' : copy === 'failed' ? 'Copy blocked, select the address' : 'Copy email'}
-                    </button>
-                    <span className='sr-only' aria-live='polite'>{copy === 'done' ? 'Email address copied' : ''}</span>
+
+                    <div className='finale-actions'>
+                        <button
+                            type='button'
+                            onClick={copyEmail}
+                            className='inline-flex items-center gap-2 rounded-full bg-ink px-5 py-3 text-small font-semibold text-bone transition-[background-color,scale] duration-[160ms] ease-[var(--ease-out)] hover:bg-ink-2 active:scale-[0.97]'
+                        >
+                            {copy === 'done' ? <Check className='size-4' aria-hidden /> : <Copy className='size-4' aria-hidden />}
+                            {/* Both labels share one cell, so the button never changes width. */}
+                            <span className='grid text-left *:[grid-area:1/1]'>
+                                <span className={cn(copy === 'done' && 'invisible')}>Copy email</span>
+                                <span className={cn(copy !== 'done' && 'invisible')}>Copied</span>
+                            </span>
+                        </button>
+                        <p role='status' className={cn('text-small', copy !== 'failed' && 'sr-only')}>
+                            {copy === 'done' && 'Email address copied'}
+                            {copy === 'failed' && 'Couldn’t copy. The address is selected for you.'}
+                        </p>
+                    </div>
+
+                    <ul className='finale-links'>
+                        {[
+                            { label: 'LinkedIn', href: CONTACT.linkedin, note: 'in/bennett-payoyo' },
+                            { label: 'GitHub', href: CONTACT.github, note: '@Yahiro025' },
+                            { label: 'Resume', href: CONTACT.resume, note: 'PDF, 1 page' }
+                        ].map(link => (
+                            <li key={link.label}>
+                                <a href={link.href} target='_blank' rel='noreferrer'>
+                                    <span className='finale-link-label'>{link.label}</span>
+                                    <span className='finale-link-note'>{link.note}</span>
+                                    <ArrowUpRight className='size-5' aria-hidden />
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
                 </div>
-
-                <ul className='mx-auto mt-16 grid max-w-5xl border-t border-bone-line sm:grid-cols-3'>
-                    {[
-                        { label: 'LinkedIn', href: CONTACT.linkedin, note: 'in/bennett-payoyo' },
-                        { label: 'GitHub', href: CONTACT.github, note: '@Yahiro025' },
-                        { label: 'Resume', href: CONTACT.resume, note: 'PDF · 1 page' }
-                    ].map(link => (
-                        <li key={link.label} className='border-b border-bone-line sm:border-b-0 sm:border-r sm:px-6 sm:first:pl-0 sm:last:border-r-0 sm:last:pr-0'>
-                            <a href={link.href} target='_blank' rel='noreferrer' className='group flex items-center justify-between gap-4 py-6'>
-                                <span className='flex flex-col'>
-                                    <span className='text-title font-bold tracking-[-0.02em]'>{link.label}</span>
-                                    <span className='text-small text-muted-bone'>{link.note}</span>
-                                </span>
-                                <ArrowUpRight className='size-6 transition-transform duration-300 group-hover:-translate-y-1 group-hover:translate-x-1' aria-hidden />
-                            </a>
-                        </li>
-                    ))}
-                </ul>
-
-                <p className='mt-12 text-center text-small text-muted-bone tabular'>
-                    {CONTACT.location}
-                    {time && (
-                        <>
-                            {' · '}
-                            <time dateTime={time.dateTime}>
-                                {time.date} · {time.label}
-                                {time.offset && <> {time.offset}</>}
-                            </time>
-                        </>
-                    )}
-                </p>
             </div>
         </section>
     )
@@ -319,18 +333,26 @@ export const SiteFooter: FC = (): ReactNode => {
             <footer className={cn('site-footer', state !== 'hidden' && 'is-visible', state === 'end' && 'is-end')}>
                 <div aria-hidden className='site-footer-tick'><i /></div>
                 <div className='site-footer-row'>
-                    <p>© {time?.year ?? '2026'} <span className='font-semibold'>Bennett Payoyo</span></p>
-                    <a href='#top' className='inline-flex items-center gap-1.5'>
+                    <p className={cn(state === 'end' && 'max-sm:hidden')}>© {time?.year ?? '2026'} <span className='font-semibold'>Bennett Payoyo</span></p>
+                    <a href='#top' className={cn('inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap', state === 'end' && 'max-sm:order-1 max-sm:justify-self-end')}>
                         {state === 'end' ? <>Back to top <ArrowUp className='size-4' aria-hidden /></> : 'Scroll'}
                     </a>
-                    <div className='flex items-center justify-end gap-4'>
-                        <a href={CONTACT.github} target='_blank' rel='noreferrer' aria-label='GitHub profile' className='grid size-10 place-items-center rounded-full transition-colors hover:bg-bone/10'>
-                            <Github className='size-5' aria-hidden />
-                        </a>
-                        <a href={CONTACT.linkedin} target='_blank' rel='noreferrer' aria-label='LinkedIn profile' className='grid size-10 place-items-center rounded-full transition-colors hover:bg-bone/10'>
-                            <Linkedin className='size-5' aria-hidden />
-                        </a>
-                    </div>
+                    {/* The closing screen already lists both profiles, so the end state gives the place and time instead. */}
+                    {state === 'end' ? (
+                        <p className='tabular whitespace-nowrap'>
+                            {CONTACT.location.split(',')[0]}<span className='max-sm:hidden'>,{CONTACT.location.split(',')[1]}</span>
+                            {time && <> · <time dateTime={time.dateTime}>{time.label}<span className='max-[359px]:hidden'> {time.offset}</span></time></>}
+                        </p>
+                    ) : (
+                        <div className='flex items-center justify-end gap-4'>
+                            <a href={CONTACT.github} target='_blank' rel='noreferrer' aria-label='GitHub profile' className='grid size-10 place-items-center rounded-full transition-colors hover:bg-bone/10'>
+                                <Github className='size-5' aria-hidden />
+                            </a>
+                            <a href={CONTACT.linkedin} target='_blank' rel='noreferrer' aria-label='LinkedIn profile' className='grid size-10 place-items-center rounded-full transition-colors hover:bg-bone/10'>
+                                <Linkedin className='size-5' aria-hidden />
+                            </a>
+                        </div>
+                    )}
                 </div>
             </footer>
         </>
