@@ -548,3 +548,231 @@ export const computeWindowDiff = (prevLo: number, prevHi: number, nextLo: number
 
     return { add, remove }
 }
+
+// Differential angular gain for user spin impulses: inner tracks whip faster than outer tracks.
+export const keplerShear = (radius: number, referenceRadius = 240): number => {
+    const r = Math.max(80, Math.abs(bounded(radius || referenceRadius)))
+    const ref = Math.max(80, Math.abs(bounded(referenceRadius || 240)))
+
+    return Math.max(0.58, Math.min(1.55, Math.pow(ref / r, 0.55)))
+}
+
+export interface StageExcludeBox {
+    left: number
+    top: number
+    right: number
+    bottom: number
+}
+
+// Returns the nearest visible orbital angle when a row-hovered body is occluded or off-stage, or null if already clear.
+export const stageTargetAngle = (
+    angle: number,
+    radiusPx: number,
+    cx: number,
+    cy: number,
+    width: number,
+    height: number,
+    veilX: number,
+    margin = 64,
+    exclude?: StageExcludeBox | null,
+    preferredY?: number | null
+): number | null => {
+    const r = Math.max(0, bounded(radiusPx))
+    const w = Math.max(0, bounded(width))
+    const h = Math.max(0, bounded(height))
+    if (r <= EPSILON || w <= 0 || h <= 0) return null
+
+    const centerX = bounded(cx)
+    const centerY = bounded(cy)
+    const pad = Math.max(0, Math.min(bounded(margin), Math.min(w, h) * 0.45))
+    const rightLimit = Math.max(pad + 1, Math.min(w - pad, bounded(veilX, w - pad)))
+    const current = normAngle(finite(angle))
+    const prefY = typeof preferredY === 'number' && Number.isFinite(preferredY) ? bounded(preferredY) : null
+
+    const clearance = (a: number): number => {
+        const x = centerX + Math.cos(a) * r
+        const y = centerY + Math.sin(a) * r
+        let edge = Math.min(x - pad, rightLimit - x, y - pad, h - pad - y)
+        if (exclude) {
+            const outLeft = exclude.left - x
+            const outRight = x - exclude.right
+            const outTop = exclude.top - y
+            const outBottom = y - exclude.bottom
+            const boxClear = Math.max(outLeft, outRight, outTop, outBottom)
+            edge = Math.min(edge, boxClear)
+        }
+
+        return edge
+    }
+
+    if (clearance(current) >= 0) return null
+
+    let bestInside: number | null = null
+    let bestScore = Infinity
+    let bestFallback = current
+    let bestClearance = -Infinity
+    const SAMPLES = 36
+    for (let i = 0; i < SAMPLES; i++) {
+        const candidate = normAngle((i / SAMPLES) * Math.PI * 2 - Math.PI)
+        const c = clearance(candidate)
+        const angDist = Math.abs(normAngle(candidate - current))
+        const cyPos = centerY + Math.sin(candidate) * r
+        const yPenalty = prefY !== null ? (Math.abs(cyPos - prefY) / Math.max(120, h)) * 3.2 : 0
+        const score = angDist + yPenalty
+        if (c >= 0 && score < bestScore) {
+            bestScore = score
+            bestInside = candidate
+        }
+        if (c > bestClearance) {
+            bestClearance = c
+            bestFallback = candidate
+        }
+    }
+
+    return bestInside ?? bestFallback
+}
+
+export interface OrreryBodyState {
+    radius: number
+    duration: number
+    angle: number
+    omega: number
+    pullX: number
+    pullY: number
+    waveOffset: number
+    moonDuration: number
+    moonAngle: number
+    x: number
+    y: number
+}
+
+export interface OrreryStepInput {
+    dt: number
+    scale: number
+    cx: number
+    cy: number
+    spinVel: number
+    lockMode: 'none' | 'direct' | 'row'
+    slewTarget: number | null
+    pointerX: number | null
+    pointerY: number | null
+    waveRadius: number
+    waveStrength: number
+}
+
+// Advances one constellation planet (keplerian spin shear, lock time-dilation, stage slew, shockwave, and cursor pull).
+export const stepOrreryBody = (body: OrreryBodyState, input: OrreryStepInput): OrreryBodyState => {
+    body.radius = Math.max(0, bounded(body.radius))
+    body.duration = Math.max(0, bounded(body.duration))
+    body.angle = normAngle(finite(body.angle))
+    body.omega = bounded(body.omega, 40)
+    body.pullX = bounded(body.pullX, 120)
+    body.pullY = bounded(body.pullY, 120)
+    body.waveOffset = bounded(body.waveOffset, 80)
+    body.moonDuration = Math.max(0, bounded(body.moonDuration))
+    body.moonAngle = normAngle(finite(body.moonAngle))
+
+    const step = Math.min(0.1, Math.max(0, finite(input.dt)))
+    const scale = Math.max(0, bounded(input.scale, 20))
+    const centerX = bounded(input.cx)
+    const centerY = bounded(input.cy)
+    const spin = bounded(input.spinVel, 25)
+    const baseOmega = body.duration > EPSILON ? (Math.PI * 2) / body.duration : 0
+    const dilation = input.lockMode === 'direct' ? 0.06 : input.lockMode === 'row' ? 0.2 : 1
+    const shear = keplerShear(body.radius)
+
+    let omega = baseOmega * dilation + spin * shear * (input.lockMode === 'direct' ? 0.25 : 1)
+    if (input.lockMode === 'row' && input.slewTarget !== null && Number.isFinite(input.slewTarget)) {
+        const diff = normAngle(input.slewTarget - body.angle)
+        omega = Math.max(-4.8, Math.min(4.8, diff * 5.2))
+    }
+    body.omega = bounded(omega, 30)
+
+    if (step > 0) {
+        body.angle = normAngle(body.angle + body.omega * step)
+        if (body.moonDuration > EPSILON) {
+            const moonOmega = (Math.PI * 2) / body.moonDuration * (input.lockMode === 'direct' ? 0.35 : 1) + spin * 0.8
+            body.moonAngle = normAngle(body.moonAngle + moonOmega * step)
+        }
+    }
+
+    const rPx = body.radius * scale
+    const waveBand = Math.max(24, 56 * Math.max(0.4, scale))
+    const waveStrength = Math.max(0, bounded(input.waveStrength, 40))
+    const waveDist = rPx - bounded(input.waveRadius)
+    const waveTarget = waveStrength > 0
+        ? waveStrength * Math.exp(-(waveDist * waveDist) / (waveBand * waveBand))
+        : 0
+    const kWave = step > 0 ? 1 - Math.exp(-step * 14) : 0
+    body.waveOffset = bounded(body.waveOffset + (waveTarget - body.waveOffset) * kWave, 60)
+
+    const effR = Math.max(0, rPx + body.waveOffset)
+    const bx = centerX + Math.cos(body.angle) * effR
+    const by = centerY + Math.sin(body.angle) * effR
+
+    let targetPullX = 0
+    let targetPullY = 0
+    if (input.pointerX !== null && input.pointerY !== null && Number.isFinite(input.pointerX) && Number.isFinite(input.pointerY)) {
+        const dx = bounded(input.pointerX) - bx
+        const dy = bounded(input.pointerY) - by
+        const dist = Math.hypot(dx, dy)
+        const wellR = Math.max(70, 185 * Math.max(0.5, scale))
+        if (dist > EPSILON && dist < wellR) {
+            const u = 1 - dist / wellR
+            const maxPull = (input.lockMode !== 'none' ? 22 : 16) * Math.max(0.5, scale)
+            const pullMag = Math.min(dist * 0.42, maxPull * u * u)
+            targetPullX = (dx / dist) * pullMag
+            targetPullY = (dy / dist) * pullMag
+        }
+    }
+    const kPull = step > 0 ? 1 - Math.exp(-step * 12) : 0
+    body.pullX = bounded(body.pullX + (targetPullX - body.pullX) * kPull, 80)
+    body.pullY = bounded(body.pullY + (targetPullY - body.pullY) * kPull, 80)
+    body.x = finite(bx + body.pullX, centerX)
+    body.y = finite(by + body.pullY, centerY)
+
+    return body
+}
+
+// Prograde curved orbital-insertion trajectory between headline period and guest orbit.
+export const ballisticCapturePoint = (
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    centerX: number,
+    centerY: number,
+    progress: number
+): { x: number; y: number } => {
+    const x0 = bounded(fromX)
+    const y0 = bounded(fromY)
+    const x1 = bounded(toX)
+    const y1 = bounded(toY)
+    const t = clamp01(finite(progress))
+    if (t <= 0) return { x: x0, y: y0 }
+    if (t >= 1) return { x: x1, y: y1 }
+
+    const cx = bounded(centerX)
+    const cy = bounded(centerY)
+    const e = 1 - Math.pow(1 - t, 3)
+    const dx = x1 - x0
+    const dy = y1 - y0
+    const chord = Math.hypot(dx, dy)
+    if (chord <= EPSILON) return { x: x1, y: y1 }
+
+    const mx = (x0 + x1) / 2
+    const my = (y0 + y1) / 2
+    // Normal candidates perpendicular to the chord; pick the one bending around the gravity center cleanly.
+    const nx = -dy / chord
+    const ny = dx / chord
+    const bend = Math.min(220, chord * 0.32)
+    const awaySign = (mx - cx) * nx + (my - cy) * ny >= 0 ? 1 : -1
+    const ctrlX = mx + nx * bend * awaySign
+    const ctrlY = my + ny * bend * awaySign
+    const inv = 1 - e
+
+    return {
+        x: finite(inv * inv * x0 + 2 * inv * e * ctrlX + e * e * x1, x1),
+        y: finite(inv * inv * y0 + 2 * inv * e * ctrlY + e * e * y1, y1)
+    }
+}

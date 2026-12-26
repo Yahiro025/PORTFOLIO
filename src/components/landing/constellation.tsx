@@ -1,33 +1,35 @@
-import type { ComponentType, FC, ReactNode, Ref } from 'react'
+import type { FC, ReactNode, Ref } from 'react'
 import type { FrameJob } from '@/lib/frame'
+import type { OrreryBodyState, StageExcludeBox } from '@/lib/physics'
 import type { OpenSourceProps } from '@/types'
 
-import { useEffect, useReducer, useRef, useState } from 'react'
-
-import { ArrowRight, BellRing } from 'lucide-react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
 
 import { cn, formatStars } from '@/lib/utils'
 import { addLoop, requestFrame } from '@/lib/frame'
 import { useRangeObserver } from '@/lib/hooks'
-import { finePointer, isLowPowerDevice, prefersReducedMotion, richMotion } from '@/lib/motion'
-import { centerReducer } from '@/lib/physics'
+import {
+    clamp01,
+    finePointer,
+    isLowPowerDevice,
+    normAngle,
+    prefersReducedMotion,
+    richMotion,
+    smoothstep
+} from '@/lib/motion'
+import {
+    ballisticCapturePoint,
+    centerReducer,
+    hexToRgb,
+    keplerShear,
+    stageTargetAngle,
+    stepOrreryBody
+} from '@/lib/physics'
 import { pickFeatured } from '@/lib/featured'
 import { FEATURED_PULL_REQUESTS } from '@/constants/client'
+import { REPO_MARKS } from '@/components/landing/repo-marks'
 import { PullRequestSheet } from '@/components/landing/pull-request-sheet'
-
-const mark = (d: string): FC<{ className?: string }> => ({ className }) => (
-    <svg viewBox='0 0 24 24' fill='currentColor' aria-hidden className={className}>
-        <path d={d} />
-    </svg>
-)
-
-const PrettierMark = mark('M8.571 23.429A.571.571 0 0 1 8 24H2.286a.571.571 0 0 1 0-1.143H8c.316 0 .571.256.571.572zM8 20.57H6.857a.571.571 0 0 0 0 1.143H8a.571.571 0 0 0 0-1.143zm-5.714 1.143H4.57a.571.571 0 0 0 0-1.143H2.286a.571.571 0 0 0 0 1.143zM8 18.286H2.286a.571.571 0 0 0 0 1.143H8a.571.571 0 0 0 0-1.143zM16 16H5.714a.571.571 0 0 0 0 1.143H16A.571.571 0 0 0 16 16zM2.286 17.143h1.143a.571.571 0 0 0 0-1.143H2.286a.571.571 0 0 0 0 1.143zm17.143-3.429H16a.571.571 0 0 0 0 1.143h3.429a.571.571 0 0 0 0-1.143zM9.143 14.857h4.571a.571.571 0 0 0 0-1.143H9.143a.571.571 0 0 0 0 1.143zm-6.857 0h4.571a.571.571 0 0 0 0-1.143H2.286a.571.571 0 0 0 0 1.143zM20.57 11.43H11.43a.571.571 0 0 0 0 1.142h9.142a.571.571 0 0 0 0-1.142zM9.714 12a.571.571 0 0 0-.571-.571H5.714a.571.571 0 0 0 0 1.142h3.429A.571.571 0 0 0 9.714 12zm-7.428.571h1.143a.571.571 0 0 0 0-1.142H2.286a.571.571 0 0 0 0 1.142zm19.428-3.428H16a.571.571 0 0 0 0 1.143h5.714a.571.571 0 0 0 0-1.143zM2.286 10.286H8a.571.571 0 0 0 0-1.143H2.286a.571.571 0 0 0 0 1.143zm13.143-2.857c0 .315.255.571.571.571h5.714a.571.571 0 0 0 0-1.143H16a.571.571 0 0 0-.571.572zm-8.572-.572a.571.571 0 0 0 0 1.143H8a.571.571 0 0 0 0-1.143H6.857zM2.286 8H4.57a.571.571 0 0 0 0-1.143H2.286a.571.571 0 0 0 0 1.143zm16.571-2.857c0 .315.256.571.572.571h1.142a.571.571 0 0 0 0-1.143H19.43a.571.571 0 0 0-.572.572zm-1.143 0a.571.571 0 0 0-.571-.572H12.57a.571.571 0 0 0 0 1.143h4.572a.571.571 0 0 0 .571-.571zm-15.428.571h8a.571.571 0 0 0 0-1.143h-8a.571.571 0 0 0 0 1.143zm5.143-2.857c0 .316.255.572.571.572h11.429a.571.571 0 0 0 0-1.143H8a.571.571 0 0 0-.571.571zm-5.143.572h3.428a.571.571 0 0 0 0-1.143H2.286a.571.571 0 0 0 0 1.143zm0-2.286H16A.571.571 0 0 0 16 0H2.286a.571.571 0 0 0 0 1.143z')
-const PnpmMark = mark('M0 0v7.5h7.5V0zm8.25 0v7.5h7.498V0zm8.25 0v7.5H24V0zM2 2h3.5v3.5H2zm8.25 0h3.498v3.5H10.25zm8.25 0H22v3.5h-3.5zM8.25 8.25v7.5h7.498v-7.5zm8.25 0v7.5H24v-7.5zm2 2H22v3.5h-3.5zM0 16.5V24h7.5v-7.5zm8.25 0V24h7.498v-7.5zm8.25 0V24H24v-7.5z')
-const ChartMark = mark('M12 0L1.605 6v12L12 24l10.395-6V6zm0 1.41l9.172 5.295v10.59L12 22.59l-9.172-5.295V6.705zM5.902 8.334c-1.306 0-1.983.956-2.574 2.41v6.262L12 22.014l8.672-5.008v-5.971c-.447-.264-.894-.412-1.336-.412-4.275 0-3.97 4.885-6.717 5.8-2.748.917-3.511-8.089-6.717-8.089zm12.364.457c-2.9 0-2.137 4.732-5.342 4.732-1.63 0-2.52-1.317-3.477-1.981.148.326.3.655.442.98.467 1.068.922 2.09 1.379 2.734.228.322.455.541.644.644a.595.595 0 0 0 .549.05c.558-.187.968-.571 1.36-1.112.39-.541.74-1.228 1.154-1.916.413-.688.894-1.385 1.59-1.918.695-.534 1.607-.881 2.77-.881.465 0 .908.136 1.337.352v-.121c-.633-.849-1.348-1.563-2.406-1.563zm-6.68.152c-.868 0-1.491.82-2.076 2.06.094.055.192.106.277.167 1.06.761 1.798 1.853 3.137 1.853.678 0 1.067-.218 1.418-.585-.722-1.546-1.432-3.492-2.756-3.495Z')
-const RailsMark = mark('M.741 19.365h8.36s-1.598-7.291 3.693-10.243l.134-.066c1.286-.637 4.907-2.431 10.702 1.854.19-.159.37-.286.37-.286s-5.503-5.492-11.63-4.878c-3.079.275-6.867 3.079-9.09 6.783C1.058 16.233.741 19.365.741 19.365Zm8.804-.783a10.682 10.682 0 0 1-.127-1.333l1.143.412c.063.498.159.963.254 1.376l-1.27-.455Zm-7.799-4.317L.529 13.82c-.201.455-.423.984-.529 1.27l1.217.444c.137-.359.36-.878.529-1.269Zm7.831.296.857.677c.042-.413.116-.825.222-1.238l-.762-.603c-.137.391-.233.783-.317 1.164Zm2.042-2.646-.508-.762c.191-.243.413-.486.656-.709l.476.72a5.958 5.958 0 0 0-.624.751ZM4.19 8.878l.752.656c-.254.265-.498.551-.72.836l-.815-.698c.244-.265.508-.529.783-.794Zm9.799 1.027-.243-.73c.265-.117.571-.233.931-.339l.233.698a6.82 6.82 0 0 0-.921.371Zm3.122-.656.042-.667c.339.021.688.064 1.048.138l-.042.656a5.859 5.859 0 0 0-1.048-.127ZM8.942 6.392l-.476-.731c.265.138-.54.286-.826.455l.487.741c.275-.169.54-.328.815-.465Zm9.217-.053.042-.709c-.095-.053-.36-.18-1.026-.371l-.043.699c.349.116.688.243 1.027.381ZM13.238 5.28h.106l-.212-.645c-.328 0-.666.021-1.016.063l.201.625a8.87 8.87 0 0 1 .921-.043Z')
-const SwiperMark = mark('M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm4.884 17.908a4.328 4.328 0 0 1-1.092 1.488 4.817 4.817 0 0 1-1.644.936c-.632.216-1.308.324-2.028.324s-1.368-.1-1.944-.3c-.576-.2-1.088-.464-1.536-.792s-.832-.704-1.152-1.128a6.563 6.563 0 0 1-.768-1.284l1.68-1.008c.144.336.332.66.564.972.232.312.5.588.804.828a3.697 3.697 0 0 0 2.328.792c.4 0 .788-.056 1.164-.168.376-.112.708-.28.996-.504.288-.224.52-.5.696-.828.176-.328.264-.716.264-1.164 0-.432-.084-.804-.252-1.116a2.955 2.955 0 0 0-.684-.84 5 5 0 0 0-1.032-.672c-.4-.2-.832-.412-1.296-.636a44.725 44.725 0 0 1-1.644-.816 7.592 7.592 0 0 1-1.488-1.008 4.752 4.752 0 0 1-1.068-1.332c-.272-.504-.408-1.092-.408-1.764 0-.56.104-1.116.312-1.668a4.474 4.474 0 0 1 .912-1.476c.4-.432.9-.784 1.5-1.056s1.3-.408 2.1-.408c.592 0 1.14.076 1.644.228a5.98 5.98 0 0 1 2.412 1.38c.304.288.552.568.744.84l-1.512 1.224a4.172 4.172 0 0 0-1.284-1.188 4.204 4.204 0 0 0-.924-.408 3.634 3.634 0 0 0-1.08-.156c-.464 0-.868.072-1.212.216a2.692 2.692 0 0 0-.876.576c-.24.24-.42.516-.54.828-.12.312-.18.628-.18.948 0 .4.088.748.264 1.044.176.296.424.572.744.828s.712.504 1.176.744c.464.24.984.488 1.56.744.64.288 1.22.588 1.74.9.52.312.96.652 1.32 1.02.36.368.636.784.828 1.248.192.464.288 1.008.288 1.632 0 .736-.132 1.396-.396 1.98z')
-const SolidMark = mark('M11.558.788A9.082 9.082 0 0 0 9.776.99l-.453.15c-.906.303-1.656.755-2.1 1.348l-.301.452-2.035 3.528c.426-.387.974-.698 1.643-.894h.001l.613-.154h.001a8.82 8.82 0 0 1 1.777-.206c2.916-.053 6.033 1.148 8.423 2.36 2.317 1.175 3.888 2.32 3.987 2.39L24 5.518c-.082-.06-1.66-1.21-3.991-2.386-2.393-1.206-5.521-2.396-8.45-2.343zM8.924 5.366a8.634 8.634 0 0 0-1.745.203l-.606.151c-1.278.376-2.095 1.16-2.43 2.108-.334.948-.188 2.065.487 3.116.33.43.747.813 1.216 1.147L12.328 10h.001a6.943 6.943 0 0 1 6.013 1.013l2.844-.963c-.17-.124-1.663-1.2-3.91-2.34-2.379-1.206-5.479-2.396-8.352-2.344zm5.435 4.497a6.791 6.791 0 0 0-1.984.283L2.94 13.189 0 18.334l9.276-2.992a6.945 6.945 0 0 1 7.408 2.314v.001c.695.903.89 1.906.66 2.808l2.572-4.63c.595-1.041.45-2.225-.302-3.429a6.792 6.792 0 0 0-5.255-2.543zm-3.031 5.341a6.787 6.787 0 0 0-2.006.283L.008 18.492c.175.131 2.02 1.498 4.687 2.768 2.797 1.332 6.37 2.467 9.468 1.712l.454-.152h.002c1.278-.376 2.134-1.162 2.487-2.09.353-.93.207-2.004-.541-2.978a6.791 6.791 0 0 0-5.237-2.548z')
-const LeafletMark = mark('M17.69 0c-.355.574-8.432 4.74-10.856 8.649-2.424 3.91-3.116 6.988-2.237 9.882.879 2.893 2.559 2.763 3.516 3.717.958.954 2.257 2.113 4.332 1.645 2.717-.613 5.335-2.426 6.638-7.508 1.302-5.082.448-9.533-.103-11.99A35.395 35.395 0 0 0 17.69 0zm-.138.858l-9.22 21.585-.574-.577Z')
 
 type Variant = 'accent' | 'ink' | 'ring'
 
@@ -41,13 +43,15 @@ interface OrbitNode {
     moon?: number
 }
 
-interface OrbitPhase {
-    radius: number
-    duration: number
-    phase: number
+interface Shockwave {
+    startR: number
+    maxR: number
+    strength: number
+    born: number
+    dur: number
 }
 
-// The featured pull requests fill these tracks in order, then the most-starred repository left; the inner four are named.
+// The featured pull requests fill these tracks in order, then the most-starred repository left; the inner four are permanently named.
 const NODES: OrbitNode[] = [
     { radius: 130, duration: 12, restAngle: -42, size: 25, variant: 'accent', labelled: true },
     { radius: 195, duration: 21.6, restAngle: 155, size: 20, variant: 'ink', labelled: true, moon: 18 },
@@ -57,28 +61,20 @@ const NODES: OrbitNode[] = [
     { radius: 480, duration: 54, restAngle: -86, size: 25, variant: 'ink', moon: 14.4 },
     { radius: 540, duration: 72, restAngle: 156, size: 26, variant: 'ring', moon: 43.2 }
 ]
-// Keyed by contribution id. A repository without a mark shows its initial.
-const MARKS = new Map<string, ComponentType<{ className?: string }>>([
-    ['tabby', BellRing],
-    ['chartjs', ChartMark],
-    ['rails', RailsMark],
-    ['prettier', PrettierMark],
-    ['leaflet', LeafletMark],
-    ['swiper', SwiperMark],
-    ['pnpm', PnpmMark],
-    ['solid', SolidMark]
-])
+
 const RINGS = [130, 195, 285, 355, 425, 480, 540]
 const CASES_LIMIT = 18
 const LINK_REACH = 0.5
-const LINK_STRENGTH = 0.5
+const LINK_STRENGTH = 0.44
+const CLICK_SLOP = 6
+const SPIN_FRICTION = 0.955
 
 const Dot: FC<{ dotRef?: Ref<HTMLSpanElement> }> = ({ dotRef }): ReactNode => (
     <span ref={dotRef} aria-hidden className='cn-dot ml-[0.06em] inline-block size-[0.3em] rounded-full bg-ember' />
 )
 
 export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode => {
-    const { contributions, prCount, stars } = openSource
+    const { contributions, period, prCount, repoCount, stars } = openSource
     const featured = pickFeatured(contributions, FEATURED_PULL_REQUESTS)
     const featuredIds = new Set(featured.map(({ repo }) => repo.id))
     const bodies = [
@@ -86,21 +82,95 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
         ...contributions.filter(repo => !featuredIds.has(repo.id)).map(repo => ({ repo, pr: repo.prs[0] }))
     ].slice(0, NODES.length)
     const cases = contributions.slice(0, CASES_LIMIT).map(repo => `${repo.project} · `).join('')
+
     const [activeId, setActiveId] = useState<string | null>(null)
     const [sheetOpen, setSheetOpen] = useState(false)
+    const [sheetRepoId, setSheetRepoId] = useState<string | null>(null)
     const [centerOpen, dispatchCenter] = useReducer(centerReducer, false)
+
     const sectionRef = useRef<HTMLElement>(null)
     const stickyRef = useRef<HTMLDivElement>(null)
+    const anchorRef = useRef<HTMLDivElement>(null)
     const fieldRef = useRef<HTMLDivElement>(null)
+    const wheelRef = useRef<HTMLDivElement>(null)
     const plexusRef = useRef<HTMLCanvasElement>(null)
     const casesRef = useRef<HTMLCanvasElement>(null)
+    const guestTrackRef = useRef<HTMLDivElement>(null)
     const guestRef = useRef<HTMLDivElement>(null)
     const centerRef = useRef<HTMLDivElement>(null)
     const titleRef = useRef<HTMLHeadingElement>(null)
     const titleDotRef = useRef<HTMLSpanElement>(null)
+    const prCountRef = useRef<HTMLSpanElement>(null)
+    const starCountRef = useRef<HTMLSpanElement>(null)
+    const hudTextRef = useRef<HTMLSpanElement>(null)
+    const trackRefs = useRef<(HTMLDivElement | null)[]>([])
+    const counterRefs = useRef<(HTMLDivElement | null)[]>([])
+    const moonTrackRefs = useRef<(HTMLDivElement | null)[]>([])
+    const rowRefs = useRef<(HTMLLIElement | null)[]>([])
+
+    const activeIdRef = useRef<string | null>(null)
+    const lockSourceRef = useRef<'none' | 'direct' | 'row'>('none')
     const bornRef = useRef({ top: 0, rich: false, viewport: 0, born: false, inView: false })
     const flyJobRef = useRef<FrameJob>({})
     const fieldRefreshRef = useRef(new Set<() => void>())
+    const spawnWaveRef = useRef<(startR?: number, strength?: number, dur?: number) => void>(() => {})
+    const wakePhysicsRef = useRef<() => void>(() => {})
+    const bodiesMetaRef = useRef(bodies)
+    bodiesMetaRef.current = bodies
+
+    const selectTarget = useCallback((id: string | null, source: 'none' | 'direct' | 'row') => {
+        activeIdRef.current = id
+        lockSourceRef.current = id ? source : 'none'
+        setActiveId(id)
+        wakePhysicsRef.current()
+    }, [])
+
+    const openArchive = useCallback((repoId: string | null = null) => {
+        setSheetRepoId(repoId)
+        setSheetOpen(true)
+    }, [])
+
+    // Headline tabular count-up on first birth under rich motion.
+    const countedRef = useRef(false)
+    const triggerCountUp = useCallback(() => {
+        if (countedRef.current || prefersReducedMotion() || isLowPowerDevice()) return
+        countedRef.current = true
+        const prEl = prCountRef.current
+        const starEl = starCountRef.current
+        if (!prEl || !starEl) return
+
+        const starMatch = stars.match(/^([\d.]+)(.*)$/)
+        const starTarget = starMatch ? Number(starMatch[1]) : 0
+        const starSuffix = starMatch ? starMatch[2] : ''
+        const starDecimals = starMatch && starMatch[1].includes('.') ? starMatch[1].split('.')[1].length : 0
+        const start = performance.now()
+        const DURATION = 920
+        let progress = 0
+        let stop: (() => void) | null = null
+
+        const job: FrameJob = {
+            read: () => {
+                progress = clamp01((performance.now() - start) / DURATION)
+            },
+            write: () => {
+                const e = 1 - Math.pow(1 - progress, 4)
+                prEl.textContent = String(Math.round(prCount * e))
+                if (starTarget > 0) {
+                    const current = starDecimals > 0
+                        ? (starTarget * e).toFixed(starDecimals)
+                        : String(Math.round(starTarget * e))
+                    starEl.textContent = `${current}${starSuffix}`
+                }
+                if (progress >= 1) {
+                    prEl.textContent = String(prCount)
+                    starEl.textContent = stars
+                    stop?.()
+                    stop = null
+                }
+            }
+        }
+        stop = addLoop(job)
+    }, [prCount, stars])
 
     // Orbits run on desktop once born and on mobile while visible (always paused off-screen or in low-power).
     useEffect(() => {
@@ -110,6 +180,7 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
         const isRich = richMotion()
         const staticMode = prefersReducedMotion() || isLowPowerDevice()
         bornRef.current.rich = isRich
+        field.classList.toggle('is-physics', isRich && !staticMode)
 
         if (!isRich) {
             bornRef.current.born = true
@@ -121,6 +192,7 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                 return
             }
             const visibility = new IntersectionObserver(([entry]) => {
+                bornRef.current.inView = entry.isIntersecting
                 field.classList.toggle('is-paused', !entry.isIntersecting)
             })
             visibility.observe(section)
@@ -131,6 +203,7 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
         const syncPause = () => {
             const run = bornRef.current.inView && bornRef.current.born
             field.classList.toggle('is-paused', !run)
+            if (run) wakePhysicsRef.current()
         }
 
         const visibility = new IntersectionObserver(([entry]) => {
@@ -159,72 +232,339 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
             section.classList.toggle('is-born', born)
             field.classList.toggle('is-born', born)
             field.classList.toggle('is-paused', !(born && bornRef.current.inView))
+            if (born) {
+                triggerCountUp()
+                spawnWaveRef.current(0, 11, 1150)
+            }
             for (const refresh of fieldRefreshRef.current) refresh()
+            wakePhysicsRef.current()
             requestFrame(flyJobRef.current)
         }
     }
     useRangeObserver(sectionRef, bornJob, '60% 0px')
     useRangeObserver(sectionRef, flyJobRef.current, '60% 0px')
 
-    // Plexus: faint lines between bodies that drift within reach, the cursor included.
-    // Runs on capable desktop pointers at 1x DPR so low-end phones never pay 20Hz 2D canvas repaint cost.
+    // Mobile touch-spin astrolabe: zero JS cost at idle, 60fps rotational inertia when swiped horizontally.
     useEffect(() => {
         const sticky = stickyRef.current
+        const anchor = anchorRef.current
+        const wheel = wheelRef.current
+        if (!sticky || !anchor || !wheel || richMotion() || prefersReducedMotion() || isLowPowerDevice()) return
+
+        let wheelDeg = 0
+        let velDeg = 0
+        let dragging = false
+        let captured = false
+        let downX = 0
+        let downY = 0
+        let prevAngle = 0
+        let moved = 0
+        let cx = 0
+        let cy = 0
+        let lastAt = 0
+        let stop: (() => void) | null = null
+
+        const applyWheel = () => {
+            const rot = `${wheelDeg.toFixed(2)}deg`
+            const inv = `${(-wheelDeg).toFixed(2)}deg`
+            wheel.style.rotate = rot
+            for (const counter of counterRefs.current) {
+                if (counter) counter.style.rotate = inv
+            }
+        }
+
+        const inertiaJob: FrameJob = {
+            write: () => {
+                const now = performance.now()
+                const dt = lastAt ? Math.min(0.05, (now - lastAt) / 1000) : 1 / 60
+                lastAt = now
+                if (!dragging) {
+                    wheelDeg = (wheelDeg + velDeg * dt) % 360
+                    velDeg *= Math.pow(SPIN_FRICTION, dt * 60)
+                    applyWheel()
+                    if (Math.abs(velDeg) < 2) {
+                        velDeg = 0
+                        stop?.()
+                        stop = null
+                        lastAt = 0
+                    }
+                }
+            }
+        }
+
+        const wake = () => {
+            if (!stop) {
+                lastAt = 0
+                stop = addLoop(inertiaJob)
+            }
+        }
+
+        const onDown = (event: PointerEvent) => {
+            if ((event.target as Element | null)?.closest('.cn-center,a')) return
+            const r = anchor.getBoundingClientRect()
+            cx = r.left
+            cy = r.top
+            downX = event.clientX
+            downY = event.clientY
+            moved = 0
+            dragging = true
+            captured = false
+            velDeg = 0
+            prevAngle = Math.atan2(event.clientY - cy, event.clientX - cx)
+        }
+        const onMove = (event: PointerEvent) => {
+            if (!dragging) return
+            const dx = event.clientX - downX
+            const dy = event.clientY - downY
+            moved = Math.hypot(dx, dy)
+            if (!captured) {
+                if (moved <= CLICK_SLOP) return
+                // Yield vertical thumb scroll cleanly to the browser compositor.
+                if (Math.abs(dy) > Math.abs(dx) * 1.25) {
+                    dragging = false
+                    return
+                }
+                captured = true
+                try {
+                    sticky.setPointerCapture(event.pointerId)
+                } catch {}
+            }
+            const nextAngle = Math.atan2(event.clientY - cy, event.clientX - cx)
+            const deltaDeg = normAngle(nextAngle - prevAngle) * (180 / Math.PI)
+            prevAngle = nextAngle
+            wheelDeg = (wheelDeg + deltaDeg) % 360
+            velDeg = Math.max(-540, Math.min(540, deltaDeg * 42))
+            applyWheel()
+        }
+        const onUp = () => {
+            if (!dragging) return
+            dragging = false
+            if (captured && Math.abs(velDeg) >= 2) wake()
+            captured = false
+        }
+
+        sticky.addEventListener('pointerdown', onDown, { passive: true })
+        sticky.addEventListener('pointermove', onMove, { passive: true })
+        sticky.addEventListener('pointerup', onUp)
+        sticky.addEventListener('pointercancel', onUp)
+
+        return () => {
+            stop?.()
+            sticky.removeEventListener('pointerdown', onDown)
+            sticky.removeEventListener('pointermove', onMove)
+            sticky.removeEventListener('pointerup', onUp)
+            sticky.removeEventListener('pointercancel', onUp)
+        }
+    }, [])
+
+    // Desktop Orrery engine: Keplerian spin shear, target lock slew, cursor gravity, comet wakes, and telemetry tethers.
+    useEffect(() => {
+        const sticky = stickyRef.current
+        const anchor = anchorRef.current
         const field = fieldRef.current
         const canvas = plexusRef.current
+        const casesCanvas = casesRef.current
         const section = sectionRef.current
-        if (!sticky || !field || !canvas || !section || !richMotion()) return
+        if (!sticky || !anchor || !field || !canvas || !section || !richMotion()) return
         const ctx = canvas.getContext('2d')
         if (!ctx) return
 
-        let tracks: OrbitPhase[] | null = null
-        let guest: OrbitPhase | null = null
-        let ink = '#0e0e0d'
-        let styled = false
+        const root = document.documentElement
+        const orrery: OrreryBodyState[] = NODES.map(node => ({
+            radius: node.radius,
+            duration: node.duration,
+            angle: normAngle((node.restAngle * Math.PI) / 180),
+            omega: (Math.PI * 2) / node.duration,
+            pullX: 0,
+            pullY: 0,
+            waveOffset: 0,
+            moonDuration: node.moon ?? 0,
+            moonAngle: normAngle((-135 * Math.PI) / 180),
+            x: 0,
+            y: 0
+        }))
+        let guestAngle = 0
+        let casesAngle = 0
+        let spinVel = 0
+
+        let inkRgb: [number, number, number] = [14, 14, 13]
+        let emberRgb: [number, number, number] = [255, 91, 46]
+        let colorDirty = true
+
         let pointer: { x: number; y: number } | null = null
         let pointerDirty = false
+        let dragging = false
+        let dragCaptured = false
+        let suppressClick = false
+        let downX = 0
+        let downY = 0
+        let prevDragTheta = 0
+        let lastDragMoveAt = 0
 
-        const onMove = (event: PointerEvent) => {
-            pointer = { x: event.clientX, y: event.clientY }
-            pointerDirty = true
-        }
-        const onLeave = () => {
-            pointer = null
-            pointerDirty = true
-        }
-        if (finePointer()) {
-            section.addEventListener('pointermove', onMove, { passive: true })
-            section.addEventListener('pointerleave', onLeave)
-        }
-
+        const waves: Shockwave[] = []
         let boxLeft = 0
         let boxTop = 0
         let boxWidth = 0
         let boxHeight = 0
-        let fieldHeight = 0
-        let reach = 0
+        let cx = 0
+        let cy = 0
+        let fieldLocalWidth = 640
+        let fieldScreenHeight = 640
+        let reach = 320
+        let veilX = 900
+        let titleExclude: StageExcludeBox | null = null
+        let rowAnchors: ({ x: number; y: number } | null)[] = []
         let resize = false
         let last = 0
         let stop: (() => void) | null = null
         let layoutDirty = true
         let scaling = false
+        let lastHud = ''
 
+        const setCursor = (value: string) => {
+            if (document.body.dataset.cursor !== value) document.body.dataset.cursor = value
+        }
+
+        const spawnWave = (startR = 0, strength = 9, dur = 950) => {
+            if (waves.length >= 4) waves.shift()
+            waves.push({
+                startR,
+                maxR: Math.max(360, fieldScreenHeight * 0.92),
+                strength,
+                born: performance.now(),
+                dur
+            })
+            wake()
+        }
+        spawnWaveRef.current = spawnWave
+
+        const setHud = (next: string) => {
+            if (next === lastHud || !hudTextRef.current) return
+            lastHud = next
+            hudTextRef.current.textContent = next
+        }
+
+        const onPointerMove = (event: PointerEvent) => {
+            pointer = { x: event.clientX, y: event.clientY }
+            pointerDirty = true
+            wake()
+        }
+        const onPointerLeave = () => {
+            pointer = null
+            pointerDirty = true
+            if (!dragging) setCursor('')
+        }
+        if (finePointer()) {
+            section.addEventListener('pointermove', onPointerMove, { passive: true })
+            section.addEventListener('pointerleave', onPointerLeave)
+        }
+
+        const onDown = (event: PointerEvent) => {
+            if (event.button !== 0) return
+            if ((event.target as Element | null)?.closest('.cn-center,a,dialog,[data-gravity-well]')) return
+            downX = event.clientX
+            downY = event.clientY
+            dragging = true
+            dragCaptured = false
+            suppressClick = false
+            const screenCx = boxLeft + cx
+            const screenCy = boxTop + cy
+            prevDragTheta = Math.atan2(event.clientY - screenCy, event.clientX - screenCx)
+            lastDragMoveAt = performance.now()
+            wake()
+        }
+        const onDragMove = (event: PointerEvent) => {
+            if (!dragging) return
+            const moved = Math.hypot(event.clientX - downX, event.clientY - downY)
+            if (!dragCaptured) {
+                if (moved <= CLICK_SLOP) return
+                dragCaptured = true
+                suppressClick = true
+                spinVel = 0
+                section.classList.add('select-none')
+                try {
+                    section.setPointerCapture(event.pointerId)
+                } catch {}
+            }
+            const now = performance.now()
+            const dtMove = Math.max(0.008, Math.min(0.08, (now - lastDragMoveAt) / 1000))
+            lastDragMoveAt = now
+            const screenCx = boxLeft + cx
+            const screenCy = boxTop + cy
+            const nextTheta = Math.atan2(event.clientY - screenCy, event.clientX - screenCx)
+            const dTheta = normAngle(nextTheta - prevDragTheta)
+            prevDragTheta = nextTheta
+            for (let i = 0; i < orrery.length; i++) {
+                orrery[i].angle = normAngle(orrery[i].angle + dTheta * keplerShear(orrery[i].radius))
+            }
+            guestAngle = normAngle(guestAngle + dTheta)
+            casesAngle = normAngle(casesAngle + dTheta * 0.85)
+            const instVel = Math.max(-14, Math.min(14, dTheta / dtMove))
+            spinVel = spinVel * 0.35 + instVel * 0.65
+            setCursor(spinVel < -0.15 ? 'orbit-left' : spinVel > 0.15 ? 'orbit-right' : 'orbit')
+            pointerDirty = true
+            wake()
+        }
+        const onDragEnd = () => {
+            if (!dragging) return
+            dragging = false
+            section.classList.remove('select-none')
+            if (dragCaptured) {
+                dragCaptured = false
+                setCursor('')
+                window.setTimeout(() => {
+                    suppressClick = false
+                }, 0)
+            }
+        }
+        const onCaptureClick = (event: MouseEvent) => {
+            if (!suppressClick) return
+            event.preventDefault()
+            event.stopPropagation()
+            suppressClick = false
+        }
+
+        section.addEventListener('pointerdown', onDown)
+        section.addEventListener('pointermove', onDragMove)
+        section.addEventListener('pointerup', onDragEnd)
+        section.addEventListener('pointercancel', onDragEnd)
+        window.addEventListener('click', onCaptureClick, true)
+
+        // Scroll velocity imparts a subtle physical torque to the constellation.
+        let lastScrollY = window.scrollY
         const onLayout = () => {
+            const nextY = window.scrollY
+            const dy = nextY - lastScrollY
+            lastScrollY = nextY
+            if (stop && bornRef.current.inView && bornRef.current.born && !dragging && Math.abs(dy) > 1) {
+                spinVel = Math.max(-6, Math.min(6, spinVel + dy * 0.0018))
+            }
             if (!stop) return
             layoutDirty = true
         }
+
+        const onDocumentClick = (event: MouseEvent) => {
+            if (event.button !== 0) return
+            colorDirty = true
+            if (bornRef.current.inView && bornRef.current.born) {
+                spawnWave(18, 9.5, 920)
+            }
+        }
+
         const onTransitionRun = (event: TransitionEvent) => {
-            if (event.propertyName !== 'scale') return
+            if (event.propertyName !== 'scale' && event.propertyName !== 'translate') return
             scaling = true
             layoutDirty = true
+            wake()
         }
         const onTransitionEnd = (event: TransitionEvent) => {
-            if (event.propertyName !== 'scale') return
+            if (event.propertyName !== 'scale' && event.propertyName !== 'translate') return
             scaling = false
             layoutDirty = true
         }
         const refresh = () => {
             layoutDirty = true
+            colorDirty = true
         }
         fieldRefreshRef.current.add(refresh)
         field.addEventListener('transitionrun', onTransitionRun)
@@ -232,75 +572,155 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
         field.addEventListener('transitioncancel', onTransitionEnd)
         window.addEventListener('scroll', onLayout, { passive: true })
         window.addEventListener('resize', onLayout, { passive: true })
+        document.addEventListener('click', onDocumentClick)
 
-        let points: { x: number; y: number }[] = []
         let live = false
         let due = false
         let skip = 0
-        const plexusJob: FrameJob = {
+        let nowFrame = 0
+
+        const orreryJob: FrameJob = {
             read: () => {
-                if (!tracks) {
-                    tracks = Array.from(field.querySelectorAll<HTMLElement>('[data-track]')).map(el => ({
-                        radius: Number(el.style.getPropertyValue('--r')),
-                        duration: Number(el.dataset.dur) || 1,
-                        phase: (((Number(el.dataset.angle) || 0) % 360) + 360) % 360 / 360
-                    }))
-                    const guestEl = field.querySelector<HTMLElement>('[data-guest]')
-                    if (guestEl) {
-                        guest = {
-                            radius: Number(guestEl.style.getPropertyValue('--r')),
-                            duration: Number(guestEl.dataset.dur) || 30,
-                            phase: 0
-                        }
-                    }
-                }
-
-                const now = performance.now()
+                nowFrame = performance.now()
                 const paused = field.classList.contains('is-paused')
-                if (!last) last = now
-                const dt = Math.min(0.1, (now - last) / 1000)
-                last = now
-                if (!paused) {
-                    for (const track of tracks) track.phase = (track.phase + dt / track.duration) % 1
-                    if (guest) guest.phase = (guest.phase + dt / guest.duration) % 1
-                }
-
                 live = !paused && field.classList.contains('is-born')
-                if (!live) return
+                if (!live) {
+                    last = 0
+                    return
+                }
+                if (!last) last = nowFrame
+                const dt = Math.min(0.08, Math.max(0, (nowFrame - last) / 1000))
+                last = nowFrame
+
                 if (scaling) layoutDirty = true
                 if (layoutDirty) {
                     layoutDirty = false
                     const box = sticky.getBoundingClientRect()
+                    const anchorBox = anchor.getBoundingClientRect()
+                    const fieldBox = field.getBoundingClientRect()
                     boxLeft = box.left
                     boxTop = box.top
                     boxWidth = Math.round(box.width)
                     boxHeight = Math.round(box.height)
-                    fieldHeight = field.getBoundingClientRect().height
-                    reach = fieldHeight * LINK_REACH
-                    if (!styled) {
-                        styled = true
-                        ink = getComputedStyle(sticky).getPropertyValue('--ink').trim() || '#0e0e0d'
+                    cx = anchorBox.left - boxLeft
+                    cy = anchorBox.top - boxTop
+                    fieldLocalWidth = Math.max(1, field.offsetWidth)
+                    fieldScreenHeight = Math.max(1, fieldBox.height)
+                    reach = fieldScreenHeight * LINK_REACH
+                    veilX = boxWidth * 0.58
+                    const titleEl = titleRef.current
+                    if (titleEl) {
+                        const tr = titleEl.getBoundingClientRect()
+                        titleExclude = {
+                            left: 0,
+                            top: 0,
+                            right: tr.right - boxLeft + 32,
+                            bottom: tr.bottom - boxTop + 56
+                        }
+                    } else {
+                        titleExclude = null
                     }
+                    rowAnchors = rowRefs.current.map(row => {
+                        if (!row) return null
+                        const r = row.getBoundingClientRect()
+                        if (r.width === 0 || r.height === 0) return null
+                        veilX = Math.min(veilX, r.left - boxLeft - 28)
+
+                        return {
+                            x: r.left - boxLeft - 14,
+                            y: r.top - boxTop + r.height * 0.36
+                        }
+                    })
                     resize = canvas.width !== boxWidth || canvas.height !== boxHeight
                 }
-                // Respond immediately when the cursor moves; otherwise sample at 20Hz while idle.
-                due = resize || scaling || pointerDirty || skip++ % 3 === 0
-                if (!due) return
+                if (colorDirty) {
+                    colorDirty = false
+                    const cs = getComputedStyle(root)
+                    inkRgb = hexToRgb(cs.getPropertyValue('--ink') || '#0e0e0d')
+                    emberRgb = hexToRgb(root.style.getPropertyValue('--ember') || cs.getPropertyValue('--ember') || '#ff5b2e')
+                }
+
+                // Prune completed shockwaves and find the strongest wave currently active.
+                let primaryWaveR = 0
+                let primaryWaveStrength = 0
+                for (let i = waves.length - 1; i >= 0; i--) {
+                    const w = waves[i]
+                    const p = (nowFrame - w.born) / w.dur
+                    if (p >= 1) {
+                        waves.splice(i, 1)
+                        continue
+                    }
+                    const e = 1 - Math.pow(1 - Math.max(0, p), 3)
+                    const curR = w.startR + (w.maxR - w.startR) * e
+                    const curS = w.strength * (1 - p)
+                    if (curS > primaryWaveStrength) {
+                        primaryWaveR = curR
+                        primaryWaveStrength = curS
+                    }
+                }
+
+                if (!dragging) {
+                    if (Math.abs(spinVel) > 0.006) {
+                        spinVel *= Math.pow(SPIN_FRICTION, dt * 60)
+                    } else {
+                        spinVel = 0
+                    }
+                }
+
+                const screenScale = fieldScreenHeight / 640
+                const currentActiveId = activeIdRef.current
+                const lockSource = lockSourceRef.current
+                const localPtrX = pointer && !dragging ? pointer.x - boxLeft : null
+                const localPtrY = pointer && !dragging ? pointer.y - boxTop : null
+
+                const meta = bodiesMetaRef.current
+                for (let i = 0; i < orrery.length; i++) {
+                    const isLocked = currentActiveId !== null && meta[i]?.repo.id === currentActiveId
+                    const mode = isLocked ? (lockSource === 'direct' ? 'direct' : 'row') : 'none'
+                    const slew = mode === 'row'
+                        ? stageTargetAngle(
+                            orrery[i].angle,
+                            orrery[i].radius * screenScale,
+                            cx,
+                            cy,
+                            boxWidth,
+                            boxHeight,
+                            veilX,
+                            68,
+                            titleExclude,
+                            i < rowAnchors.length ? rowAnchors[i]?.y ?? null : null
+                        )
+                        : null
+
+                    stepOrreryBody(orrery[i], {
+                        dt,
+                        scale: screenScale,
+                        cx,
+                        cy,
+                        spinVel,
+                        lockMode: mode,
+                        slewTarget: slew,
+                        pointerX: localPtrX,
+                        pointerY: localPtrY,
+                        waveRadius: primaryWaveR,
+                        waveStrength: primaryWaveStrength
+                    })
+                }
+
+                if (!dragging) {
+                    guestAngle = normAngle(guestAngle + ((Math.PI * 2) / 30 + spinVel) * dt)
+                    casesAngle = normAngle(casesAngle + ((Math.PI * 2) / 70 + spinVel * 0.85) * dt)
+                }
+
+                const highRate = resize
+                    || scaling
+                    || pointerDirty
+                    || dragging
+                    || Math.abs(spinVel) > 0.02
+                    || waves.length > 0
+                    || currentActiveId !== null
+                due = highRate || skip++ % 2 === 0
                 pointerDirty = false
-                const cx = boxWidth / 2
-                const cy = boxHeight / 2
-                const scale = fieldHeight / 640
-                points = []
-                for (const track of tracks) {
-                    const a = track.phase * Math.PI * 2
-                    points.push({ x: cx + Math.cos(a) * track.radius * scale, y: cy + Math.sin(a) * track.radius * scale })
-                }
-                if (guest && guestRef.current?.classList.contains('is-in')) {
-                    const a = guest.phase * Math.PI * 2
-                    points.push({ x: cx + Math.cos(a) * guest.radius * scale, y: cy + Math.sin(a) * guest.radius * scale })
-                }
-                points.push({ x: cx, y: cy })
-                if (pointer) points.push({ x: pointer.x - boxLeft, y: pointer.y - boxTop })
             },
             write: () => {
                 if (!live || !due) return
@@ -309,30 +729,240 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                     canvas.height = boxHeight
                     resize = false
                 }
-                ctx.strokeStyle = ink
-                ctx.lineWidth = 1
+
+                const cssScale = Math.max(0.05, fieldScreenHeight / fieldLocalWidth)
+                const localUnit = fieldLocalWidth / 640
+                const screenScale = fieldScreenHeight / 640
+                const meta = bodiesMetaRef.current
+                const currentActiveId = activeIdRef.current
+                let activeIndex = -1
+
+                // 1. Write GPU translate3d transforms for planets, moons, guest, and circular text ring.
+                for (let i = 0; i < orrery.length; i++) {
+                    const b = orrery[i]
+                    if (currentActiveId !== null && meta[i]?.repo.id === currentActiveId) activeIndex = i
+                    const trackEl = trackRefs.current[i]
+                    if (trackEl) {
+                        const lx = (b.x - cx) / cssScale
+                        const ly = (b.y - cy) / cssScale
+                        trackEl.style.transform = `translate3d(${lx.toFixed(2)}px, ${ly.toFixed(2)}px, 0)`
+                    }
+                    const moonEl = moonTrackRefs.current[i]
+                    if (moonEl && b.moonDuration > 0) {
+                        const mr = (NODES[i].size + 13) * localUnit
+                        const mx = Math.cos(b.moonAngle) * mr
+                        const my = Math.sin(b.moonAngle) * mr
+                        moonEl.style.transform = `translate3d(${mx.toFixed(2)}px, ${my.toFixed(2)}px, 0)`
+                    }
+                }
+
+                const guestTrack = guestTrackRef.current
+                const guestIn = guestRef.current?.classList.contains('is-in') ?? false
+                const guestScreenR = 240 * screenScale
+                const gxScreen = cx + Math.cos(guestAngle) * guestScreenR
+                const gyScreen = cy + Math.sin(guestAngle) * guestScreenR
+                if (guestTrack) {
+                    const glx = Math.cos(guestAngle) * 240 * localUnit
+                    const gly = Math.sin(guestAngle) * 240 * localUnit
+                    guestTrack.style.transform = `translate3d(${glx.toFixed(2)}px, ${gly.toFixed(2)}px, 0)`
+                }
+                if (casesCanvas) {
+                    casesCanvas.style.transform = `rotate(${((casesAngle * 180) / Math.PI).toFixed(2)}deg)`
+                }
+
+                // Update live astronomical HUD telemetry text without React re-renders.
+                if (activeIndex >= 0 && meta[activeIndex]) {
+                    const { repo } = meta[activeIndex]
+                    const merges = `${repo.prs.length} ${repo.prs.length === 1 ? 'merge' : 'merges'}`
+                    setHud(`${repo.repo} · ${merges} · ${formatStars(repo.stars)} stars · click planet to inspect`)
+                } else if (dragging || Math.abs(spinVel) > 0.35) {
+                    const degPerSec = Math.round(spinVel * (180 / Math.PI))
+                    setHud(`ω ${degPerSec >= 0 ? '+' : ''}${degPerSec}°/s · keplerian shear`)
+                } else {
+                    setHud(`${repoCount} repositories · ${period} · drag orbit to spin`)
+                }
+
+                // 2. Paint 1x-DPR orbital canvas: shockwaves, comet wakes, plexus chords, and target-lock tethers.
                 ctx.clearRect(0, 0, boxWidth, boxHeight)
-                for (let a = 0; a < points.length; a++) {
-                    for (let b = a + 1; b < points.length; b++) {
-                        const d = Math.hypot(points[b].x - points[a].x, points[b].y - points[a].y)
+                const inkColor = (a: number) => `rgba(${inkRgb[0]},${inkRgb[1]},${inkRgb[2]},${a.toFixed(3)})`
+                const emberColor = (a: number) => `rgba(${emberRgb[0]},${emberRgb[1]},${emberRgb[2]},${a.toFixed(3)})`
+                const veilStart = boxWidth * 0.48
+                const veilEnd = Math.max(veilStart + 1, veilX + 24)
+                const stageFade = (x: number) => 1 - smoothstep(clamp01((x - veilStart) / (veilEnd - veilStart)))
+
+                // Shockwave ripples.
+                for (let i = 0; i < waves.length; i++) {
+                    const w = waves[i]
+                    const p = clamp01((nowFrame - w.born) / w.dur)
+                    const e = 1 - Math.pow(1 - p, 3)
+                    const r = w.startR + (w.maxR - w.startR) * e
+                    const alpha = (1 - p) * (1 - p) * 0.46
+                    if (alpha <= 0.005) continue
+                    ctx.strokeStyle = emberColor(alpha)
+                    ctx.lineWidth = 1.5
+                    ctx.beginPath()
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+                    ctx.stroke()
+                }
+
+                // Curved comet wakes behind each orbiting body.
+                const spinningHard = Math.abs(spinVel) > 0.55
+                for (let i = 0; i < orrery.length; i++) {
+                    const b = orrery[i]
+                    const isActive = i === activeIndex
+                    const fade = isActive ? 1 : stageFade(b.x)
+                    if (fade <= 0.03) continue
+                    const effR = Math.hypot(b.x - cx, b.y - cy)
+                    if (effR < 8) continue
+                    const curAngle = Math.atan2(b.y - cy, b.x - cx)
+                    const speed = Math.abs(b.omega)
+                    const tail = Math.min(0.92, Math.max(0.15, speed * 0.34))
+                    const dir = b.omega >= 0 ? -1 : 1
+                    const midAngle = curAngle + dir * tail * 0.45
+                    const endAngle = curAngle + dir * tail
+                    const ccw = dir < 0
+                    const useEmber = isActive || NODES[i].variant === 'accent' || spinningHard
+
+                    ctx.strokeStyle = useEmber
+                        ? emberColor((isActive ? 0.28 : 0.16) * fade)
+                        : inkColor(0.1 * fade)
+                    ctx.lineWidth = 1.1
+                    ctx.beginPath()
+                    ctx.arc(cx, cy, effR, curAngle + dir * tail * 0.42, endAngle, ccw)
+                    ctx.stroke()
+
+                    ctx.strokeStyle = useEmber
+                        ? emberColor((isActive ? 0.68 : Math.min(0.46, 0.22 + speed * 0.07)) * fade)
+                        : inkColor(Math.min(0.32, 0.15 + speed * 0.05) * fade)
+                    ctx.lineWidth = isActive ? 2.2 : 1.55
+                    ctx.beginPath()
+                    ctx.arc(cx, cy, effR, curAngle, midAngle, ccw)
+                    ctx.stroke()
+                }
+
+                // Constellation plexus chords (attenuated behind the PR list veil so text stays pure bone).
+                const pts: { x: number; y: number; hot: boolean }[] = []
+                for (let i = 0; i < orrery.length; i++) {
+                    pts.push({ x: orrery[i].x, y: orrery[i].y, hot: i === activeIndex })
+                }
+                if (guestIn) pts.push({ x: gxScreen, y: gyScreen, hot: false })
+                pts.push({ x: cx, y: cy, hot: false })
+                if (pointer && !dragging) {
+                    pts.push({ x: pointer.x - boxLeft, y: pointer.y - boxTop, hot: true })
+                }
+
+                for (let a = 0; a < pts.length; a++) {
+                    for (let b = a + 1; b < pts.length; b++) {
+                        const d = Math.hypot(pts[b].x - pts[a].x, pts[b].y - pts[a].y)
                         if (d < 16 || d >= reach) continue
+                        const fade = Math.min(stageFade(pts[a].x), stageFade(pts[b].x))
+                        if (fade <= 0.02) continue
                         const t = 1 - d / reach
-                        ctx.globalAlpha = t * Math.sqrt(t) * LINK_STRENGTH
+                        const hot = pts[a].hot || pts[b].hot
+                        const alpha = t * Math.sqrt(t) * (hot ? 0.58 : LINK_STRENGTH) * fade
+                        ctx.strokeStyle = hot ? emberColor(alpha) : inkColor(alpha)
+                        ctx.lineWidth = hot ? 1.15 : 1
                         ctx.beginPath()
-                        ctx.moveTo(points[a].x, points[a].y)
-                        ctx.lineTo(points[b].x, points[b].y)
+                        ctx.moveTo(pts[a].x, pts[a].y)
+                        ctx.lineTo(pts[b].x, pts[b].y)
                         ctx.stroke()
                     }
                 }
-                ctx.globalAlpha = 1
+
+                // Target-lock orbital reticle and articulated planet-to-row schematic beam (full contrast above veil).
+                if (activeIndex >= 0) {
+                    const target = orrery[activeIndex]
+                    const bodyR = NODES[activeIndex].size * screenScale
+                    const retR = bodyR + 7
+
+                    // Sun -> active planet dashed vector.
+                    ctx.save()
+                    ctx.setLineDash([4, 4])
+                    ctx.strokeStyle = emberColor(0.54)
+                    ctx.lineWidth = 1.15
+                    ctx.beginPath()
+                    ctx.moveTo(cx, cy)
+                    ctx.lineTo(target.x, target.y)
+                    ctx.stroke()
+                    ctx.restore()
+
+                    // Counter-rotating dual-arc orbital reticle.
+                    const spin = nowFrame * 0.0015
+                    ctx.strokeStyle = emberColor(0.92)
+                    ctx.lineWidth = 1.65
+                    ctx.beginPath()
+                    ctx.arc(target.x, target.y, retR, spin, spin + 1.35)
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.arc(target.x, target.y, retR, spin + Math.PI, spin + Math.PI + 1.35)
+                    ctx.stroke()
+
+                    // Articulated NASA-style schematic leader rail into the featured PR row.
+                    const rowAnchor = activeIndex < featured.length ? rowAnchors[activeIndex] : null
+                    if (rowAnchor && rowAnchor.x > target.x + retR + 18) {
+                        const dy = rowAnchor.y - target.y
+                        const elbowX = Math.min(
+                            rowAnchor.x - 48,
+                            Math.max(target.x + retR + 20, target.x + Math.min(135, Math.abs(dy) * 0.36))
+                        )
+                        const dirAngle = Math.atan2(rowAnchor.y - target.y, elbowX - target.x)
+                        const sx = target.x + Math.cos(dirAngle) * retR
+                        const sy = target.y + Math.sin(dirAngle) * retR
+
+                        ctx.strokeStyle = emberColor(0.84)
+                        ctx.lineWidth = 1.3
+                        ctx.beginPath()
+                        ctx.moveTo(sx, sy)
+                        ctx.lineTo(elbowX, rowAnchor.y)
+                        ctx.lineTo(rowAnchor.x, rowAnchor.y)
+                        ctx.stroke()
+
+                        ctx.fillStyle = emberColor(0.84)
+                        ctx.beginPath()
+                        ctx.arc(elbowX, rowAnchor.y, 2, 0, Math.PI * 2)
+                        ctx.fill()
+
+                        // Traveling telemetry signal pulse along the leader line.
+                        const seg1 = Math.hypot(elbowX - sx, rowAnchor.y - sy)
+                        const seg2 = Math.max(0, rowAnchor.x - elbowX)
+                        const totalLen = seg1 + seg2
+                        if (totalLen > 8) {
+                            const travel = (nowFrame * 0.3) % totalLen
+                            let px = sx
+                            let py = sy
+                            if (travel <= seg1 && seg1 > 0) {
+                                const u = travel / seg1
+                                px = sx + (elbowX - sx) * u
+                                py = sy + (rowAnchor.y - sy) * u
+                            } else {
+                                px = elbowX + (travel - seg1)
+                                py = rowAnchor.y
+                            }
+                            ctx.fillStyle = emberColor(1)
+                            ctx.beginPath()
+                            ctx.arc(px, py, 2.8, 0, Math.PI * 2)
+                            ctx.fill()
+                        }
+                    }
+                }
             }
         }
+
+        const wake = () => {
+            if (!bornRef.current.inView || !bornRef.current.born) return
+            if (!stop) {
+                last = 0
+                stop = addLoop(orreryJob)
+            }
+        }
+        wakePhysicsRef.current = wake
 
         const visible = new IntersectionObserver(([entry]) => {
             if (entry.isIntersecting && !stop) {
                 layoutDirty = true
+                colorDirty = true
                 last = 0
-                stop = addLoop(plexusJob)
+                stop = addLoop(orreryJob)
             } else if (!entry.isIntersecting && stop) {
                 stop()
                 stop = null
@@ -344,16 +974,26 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
         return () => {
             stop?.()
             visible.disconnect()
+            wakePhysicsRef.current = () => {}
+            spawnWaveRef.current = () => {}
             fieldRefreshRef.current.delete(refresh)
             field.removeEventListener('transitionrun', onTransitionRun)
             field.removeEventListener('transitionend', onTransitionEnd)
             field.removeEventListener('transitioncancel', onTransitionEnd)
-            section.removeEventListener('pointermove', onMove)
-            section.removeEventListener('pointerleave', onLeave)
+            section.removeEventListener('pointermove', onPointerMove)
+            section.removeEventListener('pointerleave', onPointerLeave)
+            section.removeEventListener('pointerdown', onDown)
+            section.removeEventListener('pointermove', onDragMove)
+            section.removeEventListener('pointerup', onDragEnd)
+            section.removeEventListener('pointercancel', onDragEnd)
+            window.removeEventListener('click', onCaptureClick, true)
+            section.classList.remove('select-none')
             window.removeEventListener('scroll', onLayout)
             window.removeEventListener('resize', onLayout)
+            document.removeEventListener('click', onDocumentClick)
+            setCursor('')
         }
-    }, [])
+    }, [featured.length, period, repoCount])
 
     // Circular case list: drawn once at 1x DPR when approaching viewport, rotated purely on GPU.
     useEffect(() => {
@@ -396,7 +1036,7 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                 const chars = Array.from(cases.repeat(2))
                 const family = style.fontFamily || 'sans-serif'
                 ctx.fillStyle = style.getPropertyValue('--ink').trim() || '#0e0e0d'
-                ctx.globalAlpha = 0.38
+                ctx.globalAlpha = 0.4
                 ctx.textAlign = 'center'
                 ctx.textBaseline = 'middle'
                 const measure = (fontSize: number) => {
@@ -405,12 +1045,14 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                         glyphs.clear()
                     }
                     ctx.font = `400 ${fontSize}px ${family}`
+
                     return chars.map(char => {
                         const key = `${fontSize}:${char}`
                         const cached = glyphs.get(key)
                         if (cached !== undefined) return cached
                         const w = ctx.measureText(char).width
                         glyphs.set(key, w)
+
                         return w
                     })
                 }
@@ -465,20 +1107,21 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
         }
     }, [cases])
 
-    // The headline's full stop leaves the sentence and joins the orbit as a guest body.
+    // The headline's full stop arcs along a curved ballistic capture trajectory into the guest orbit.
     useEffect(() => {
         const dot = titleDotRef.current
         const guest = guestRef.current
         const title = titleRef.current
         const field = fieldRef.current
-        if (!dot || !guest || !title || !field || prefersReducedMotion() || isLowPowerDevice() || window.innerWidth < 640) return
+        const anchor = anchorRef.current
+        if (!dot || !guest || !title || !field || !anchor || prefersReducedMotion() || isLowPowerDevice() || window.innerWidth < 640) return
 
         const fly = document.createElement('div')
         fly.className = 'cn-fly'
         fly.setAttribute('aria-hidden', 'true')
         document.body.appendChild(fly)
 
-        const DURATION = 750
+        const DURATION = 780
         let state: 'text' | 'out' | 'orbit' | 'back' = 'text'
         let start = 0
         let fromX = 0
@@ -490,23 +1133,29 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
         let progress = 0
         let targetX = 0
         let targetY = 0
+        let centerX = 0
+        let centerY = 0
+
         const center = (el: Element) => {
             const r = el.getBoundingClientRect()
 
             return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
         }
+
         const flightJob: FrameJob = {
             read: () => {
                 progress = Math.min(1, (performance.now() - start) / DURATION)
                 const target = state === 'out' ? center(guest) : center(dot)
+                const well = anchor.getBoundingClientRect()
                 targetX = target.x
                 targetY = target.y
+                centerX = well.left
+                centerY = well.top
             },
             write: () => {
-                const e = 1 - Math.pow(1 - progress, 3)
-                const x = fromX + (targetX - fromX) * e
-                const y = fromY + (targetY - fromY) * e
-                fly.style.transform = `translate3d(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px, 0)`
+                const pt = ballisticCapturePoint(fromX, fromY, targetX, targetY, centerX, centerY, progress)
+                const stretch = 1 + Math.sin(progress * Math.PI) * 0.28
+                fly.style.transform = `translate3d(${(pt.x - size / 2).toFixed(1)}px, ${(pt.y - size / 2).toFixed(1)}px, 0) scale(${stretch.toFixed(3)})`
                 if (progress < 1) return
                 stop?.()
                 stop = null
@@ -514,6 +1163,8 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                 if (state === 'out') {
                     state = 'orbit'
                     guest.classList.add('is-in')
+                    const fieldScale = field.getBoundingClientRect().height / 640
+                    spawnWaveRef.current(240 * fieldScale, 7, 680)
                 } else {
                     state = 'text'
                     dot.classList.remove('is-away')
@@ -579,91 +1230,150 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
     return (
         <section ref={sectionRef} id='open-source' data-tone='bone' className='cn-section tone-bone relative'>
             <div ref={stickyRef} className='cn-sticky'>
-                <canvas ref={plexusRef} aria-hidden className='cn-plexus pointer-events-none absolute inset-0 size-full' />
-
-                <div className='cn-anchor' aria-hidden>
+                <div ref={anchorRef} className='cn-anchor' aria-hidden>
                     <div ref={fieldRef} className='cn-field is-paused select-none'>
-                        <svg viewBox='-320 -320 640 640' className='absolute inset-0 size-full overflow-visible'>
+                        <svg viewBox='-320 -320 640 640' className='pointer-events-none absolute inset-0 size-full overflow-visible'>
                             {RINGS.map((r, index) => (
-                                <circle key={r} className={cn('cn-ring', activeId !== null && bodies[index]?.repo.id === activeId && 'is-active')} r={r} />
+                                <circle
+                                    key={r}
+                                    r={r}
+                                    className={cn(
+                                        'cn-ring',
+                                        activeId !== null && bodies[index]?.repo.id === activeId && 'is-active'
+                                    )}
+                                />
                             ))}
                         </svg>
 
-                        <canvas ref={casesRef} aria-hidden className='cn-cases absolute inset-0 size-full' />
+                        <div ref={wheelRef} className='cn-wheel absolute inset-0'>
+                            <canvas ref={casesRef} aria-hidden className='cn-cases absolute inset-0 size-full' />
 
-                        <div
-                            data-guest
-                            data-dur='30'
-                            className='cn-track'
-                            style={{ ['--r' as string]: '240', ['--dur' as string]: '30s', ['--a' as string]: '0deg', ['--delay' as string]: '0s' }}
-                        >
-                            <div className='cn-offset'>
-                                <div ref={guestRef} className='cn-guest' />
+                            <div
+                                ref={guestTrackRef}
+                                data-guest
+                                data-dur='30'
+                                className='cn-track'
+                                style={{
+                                    ['--r' as string]: '240',
+                                    ['--dur' as string]: '30s',
+                                    ['--a' as string]: '0deg',
+                                    ['--delay' as string]: '0s'
+                                }}
+                            >
+                                <div className='cn-offset'>
+                                    <div ref={guestRef} className='cn-guest' />
+                                </div>
                             </div>
-                        </div>
 
-                        {bodies.map(({ repo, pr }, index) => {
-                            const node = NODES[index]
-                            const Icon = MARKS.get(repo.id)
-                            const phaseFrac = (((node.restAngle % 360) + 360) % 360) / 360
-                            const delay = `${(-phaseFrac * node.duration).toFixed(2)}s`
+                            {bodies.map(({ repo, pr }, index) => {
+                                const node = NODES[index]
+                                const Icon = REPO_MARKS.get(repo.id)
+                                const phaseFrac = (((node.restAngle % 360) + 360) % 360) / 360
+                                const delay = `${(-phaseFrac * node.duration).toFixed(2)}s`
+                                const isActive = repo.id === activeId
 
-                            return (
-                                <div
-                                    key={node.radius}
-                                    data-track
-                                    data-dur={node.duration}
-                                    data-angle={node.restAngle}
-                                    className='cn-track'
-                                    style={{
-                                        ['--r' as string]: String(node.radius),
-                                        ['--s' as string]: String(node.size),
-                                        ['--dur' as string]: `${node.duration}s`,
-                                        ['--a' as string]: `${node.restAngle}deg`,
-                                        ['--delay' as string]: delay
-                                    }}
-                                >
-                                    <div className='cn-offset'>
-                                        <div className='cn-counter' style={{ ['--dur' as string]: `${node.duration}s`, ['--a' as string]: `${node.restAngle}deg`, ['--delay' as string]: delay }}>
+                                return (
+                                    <div
+                                        key={node.radius}
+                                        ref={el => {
+                                            trackRefs.current[index] = el
+                                        }}
+                                        data-track
+                                        data-dur={node.duration}
+                                        data-angle={node.restAngle}
+                                        className='cn-track'
+                                        style={{
+                                            ['--r' as string]: String(node.radius),
+                                            ['--s' as string]: String(node.size),
+                                            ['--dur' as string]: `${node.duration}s`,
+                                            ['--a' as string]: `${node.restAngle}deg`,
+                                            ['--delay' as string]: delay
+                                        }}
+                                    >
+                                        <div className='cn-offset'>
                                             <div
-                                                aria-hidden
-                                                onPointerEnter={() => setActiveId(repo.id)}
-                                                onPointerLeave={() => setActiveId(null)}
-                                                className={cn('cn-body', `is-${node.variant}`, repo.id === activeId && 'is-active')}
-                                            >
-                                                {Icon
-                                                    ? <Icon className='size-[48%] stroke-[1.8]' />
-                                                    : (
-                                                        <span className='font-bold leading-none' style={{ fontSize: `calc(${node.size} * var(--u))` }}>
-                                                            {repo.project.charAt(0).toUpperCase()}
-                                                        </span>
-                                                    )}
-                                            </div>
-                                            {node.labelled && <span className='cn-label'>{repo.project.toLowerCase()} #{pr.number}</span>}
-                                        </div>
-                                        {node.moon && (
-                                            <div
-                                                className='cn-track'
+                                                ref={el => {
+                                                    counterRefs.current[index] = el
+                                                }}
+                                                className='cn-counter'
                                                 style={{
-                                                    ['--r' as string]: String(node.size + 13),
-                                                    ['--dur' as string]: `${node.moon}s`,
-                                                    ['--a' as string]: '-135deg',
-                                                    ['--delay' as string]: `${(-(225 / 360) * node.moon).toFixed(2)}s`
+                                                    ['--dur' as string]: `${node.duration}s`,
+                                                    ['--a' as string]: `${node.restAngle}deg`,
+                                                    ['--delay' as string]: delay
                                                 }}
                                             >
-                                                <div className='cn-offset'>
-                                                    <div className='cn-moon' />
-                                                </div>
+                                                <button
+                                                    type='button'
+                                                    tabIndex={-1}
+                                                    onPointerEnter={() => selectTarget(repo.id, 'direct')}
+                                                    onPointerLeave={() => selectTarget(null, 'none')}
+                                                    onClick={event => {
+                                                        event.stopPropagation()
+                                                        openArchive(repo.id)
+                                                    }}
+                                                    className={cn(
+                                                        'cn-body',
+                                                        `is-${node.variant}`,
+                                                        isActive && 'is-active'
+                                                    )}
+                                                >
+                                                    {Icon
+                                                        ? <Icon className='size-[48%] stroke-[1.8]' />
+                                                        : (
+                                                            <span
+                                                                className='font-bold leading-none'
+                                                                style={{ fontSize: `calc(${node.size} * var(--u))` }}
+                                                            >
+                                                                {repo.project.charAt(0).toUpperCase()}
+                                                            </span>
+                                                        )}
+                                                </button>
+
+                                                <span
+                                                    className={cn(
+                                                        'cn-label',
+                                                        !node.labelled && 'is-hover-only',
+                                                        isActive && 'is-active'
+                                                    )}
+                                                >
+                                                    <span>{repo.project.toLowerCase()} #{pr.number}</span>
+                                                    {isActive && (
+                                                        <span className='cn-label-meta'>
+                                                            · {formatStars(repo.stars)} ★
+                                                        </span>
+                                                    )}
+                                                </span>
                                             </div>
-                                        )}
+
+                                            {node.moon && (
+                                                <div
+                                                    ref={el => {
+                                                        moonTrackRefs.current[index] = el
+                                                    }}
+                                                    className='cn-track cn-moon-track'
+                                                    style={{
+                                                        ['--r' as string]: String(node.size + 13),
+                                                        ['--dur' as string]: `${node.moon}s`,
+                                                        ['--a' as string]: '-135deg',
+                                                        ['--delay' as string]: `${(-(225 / 360) * node.moon).toFixed(2)}s`
+                                                    }}
+                                                >
+                                                    <div className='cn-offset'>
+                                                        <div className='cn-moon' />
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
-                            )
-                        })}
+                                )
+                            })}
+                        </div>
                     </div>
                 </div>
 
-                <div aria-hidden className='cn-veil pointer-events-none absolute inset-y-0 right-0' />
+                <div aria-hidden className='cn-veil pointer-events-none absolute inset-y-0 right-0 z-[2]' />
+                <div aria-hidden className='cn-title-veil pointer-events-none absolute left-0 top-0 z-[2]' />
+                <canvas ref={plexusRef} aria-hidden className='cn-plexus pointer-events-none absolute inset-0 z-[5] size-full' />
 
                 <div
                     ref={centerRef}
@@ -671,7 +1381,10 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                     tabIndex={0}
                     aria-expanded={centerOpen}
                     aria-label='Your team next?'
-                    onClick={() => dispatchCenter({ type: 'toggle' })}
+                    onClick={event => {
+                        event.stopPropagation()
+                        dispatchCenter({ type: 'toggle' })
+                    }}
                     onKeyDown={event => {
                         if (event.target !== event.currentTarget) return
                         if (event.key === 'Enter' || event.key === ' ') {
@@ -680,7 +1393,7 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                         }
                     }}
                     className={cn(
-                        'cn-center absolute left-1/2 top-1/2 z-10 grid place-items-center rounded-full bg-ember text-ink',
+                        'cn-center absolute z-10 grid place-items-center rounded-full bg-ember text-ink',
                         centerOpen && 'is-open'
                     )}
                 >
@@ -701,47 +1414,103 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
             </div>
 
             <div className='cn-flow z-20 grid gap-10 px-5 pb-16 sm:px-10 md:grid-cols-12 md:gap-8 md:pb-10 md:pt-28'>
-                <h2 ref={titleRef} className='cn-title display text-display font-bold md:col-span-6 md:self-start'>
-                    {prCount} merges<Dot dotRef={titleDotRef} />
-                    <br />
-                    {stars} stars
-                    <br />
-                    of pull<Dot />
-                </h2>
+                <div className='cn-copy-guard select-none md:col-span-6 md:self-start'>
+                    <h2 ref={titleRef} className='cn-title display w-fit text-display font-bold'>
+                        <span ref={prCountRef} className='tabular'>{prCount}</span> merges<Dot dotRef={titleDotRef} />
+                        <br />
+                        <span ref={starCountRef} className='tabular'>{stars}</span> stars
+                        <br />
+                        of pull<Dot />
+                    </h2>
+                    <p className='cn-hud mt-4 inline-flex items-center gap-2 rounded-full border border-ink/15 bg-bone/90 px-3 py-1 font-mono text-micro tabular text-muted-bone'>
+                        <span aria-hidden className='size-1.5 shrink-0 rounded-full bg-ember' />
+                        <span ref={hudTextRef}>
+                            {repoCount} repositories · {period} · drag orbit to spin
+                        </span>
+                    </p>
+                </div>
 
                 <div className='md:col-span-5 md:col-start-8 md:self-center'>
-                    <ul className='cn-rows border-t border-ink/20' data-has-active={activeId !== null ? 'true' : undefined}>
-                        {featured.map(({ repo, pr }) => (
-                            <li key={repo.id} className='cn-row border-b border-ink/20'>
-                                <a
-                                    href={pr.url}
-                                    target='_blank'
-                                    rel='noreferrer'
-                                    onPointerEnter={() => setActiveId(repo.id)}
-                                    onPointerLeave={() => setActiveId(null)}
-                                    onFocus={() => setActiveId(repo.id)}
-                                    onBlur={() => setActiveId(null)}
-                                    data-active={repo.id === activeId || undefined}
-                                    className='block py-3.5'
-                                >
-                                    <span className='block text-balance text-lead font-semibold leading-snug tracking-[-0.01em]'>{pr.title}</span>
-                                    <span className='mt-1 flex items-baseline justify-between gap-4 text-small text-muted-bone'>
-                                        {repo.project}
-                                        <span className='font-mono text-data tabular'>#{pr.number} · {formatStars(repo.stars)} stars</span>
-                                    </span>
-                                </a>
-                            </li>
-                        ))}
-                    </ul>
-                    <button
-                        type='button'
-                        aria-haspopup='dialog'
-                        onClick={() => setSheetOpen(true)}
-                        className='mt-6 inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 text-small font-semibold text-bone transition-transform duration-150 ease-out active:scale-[0.97]'
+                    <ul
+                        className='cn-rows border-t border-ink/20'
+                        data-has-active={activeId !== null ? 'true' : undefined}
                     >
-                        All {prCount} pull requests
-                        <ArrowRight className='size-4' aria-hidden />
-                    </button>
+                        {featured.map(({ repo, pr }, rowIndex) => {
+                            const isActive = repo.id === activeId
+
+                            return (
+                                <li
+                                    key={repo.id}
+                                    ref={el => {
+                                        rowRefs.current[rowIndex] = el
+                                    }}
+                                    className='cn-row relative border-b border-ink/20'
+                                >
+                                    <span
+                                        aria-hidden
+                                        className={cn(
+                                            'pointer-events-none absolute -left-4 top-[1.35rem] hidden size-2 rounded-full bg-ember transition-transform duration-200 md:block',
+                                            isActive ? 'scale-100' : 'scale-0'
+                                        )}
+                                    />
+                                    <a
+                                        href={pr.url}
+                                        target='_blank'
+                                        rel='noreferrer'
+                                        onPointerEnter={() => selectTarget(repo.id, 'row')}
+                                        onPointerLeave={() => selectTarget(null, 'none')}
+                                        onFocus={() => selectTarget(repo.id, 'row')}
+                                        onBlur={() => selectTarget(null, 'none')}
+                                        data-active={isActive || undefined}
+                                        className='group block py-3.5'
+                                    >
+                                        <span className='flex items-start justify-between gap-3'>
+                                            <span className='block text-balance text-lead font-semibold leading-snug tracking-[-0.01em] transition-transform duration-200 ease-out group-data-[active=true]:translate-x-1.5'>
+                                                {pr.title}
+                                            </span>
+                                            <ArrowUpRight
+                                                aria-hidden
+                                                className='mt-1 size-4 shrink-0 text-ink opacity-0 -translate-x-1 translate-y-1 transition-all duration-200 ease-out group-data-[active=true]:translate-x-0 group-data-[active=true]:translate-y-0 group-data-[active=true]:opacity-100'
+                                            />
+                                        </span>
+                                        <span className='mt-1 flex items-baseline justify-between gap-4 text-small text-muted-bone'>
+                                            <span className='min-w-0 truncate'>
+                                                <span className='font-medium text-ink/85'>{repo.project}</span>
+                                                <span className='cn-row-area ml-1.5 text-micro text-muted-bone'>
+                                                    · {repo.area}
+                                                </span>
+                                            </span>
+                                            <span className='shrink-0 font-mono text-data tabular'>
+                                                #{pr.number}
+                                                {repo.prs.length > 1 && ` (+${repo.prs.length - 1})`}
+                                                {' · '}
+                                                {formatStars(repo.stars)} stars
+                                            </span>
+                                        </span>
+                                    </a>
+                                </li>
+                            )
+                        })}
+                    </ul>
+
+                    <div className='mt-6 flex flex-wrap items-center gap-4'>
+                        <button
+                            type='button'
+                            data-gravity-well
+                            aria-haspopup='dialog'
+                            onClick={() => openArchive(null)}
+                            className='group inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 text-small font-semibold text-bone transition-all duration-150 ease-out hover:-translate-y-0.5 hover:bg-ink-2 active:scale-[0.97]'
+                        >
+                            <span>All {prCount} pull requests</span>
+                            <ArrowRight
+                                className='size-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5'
+                                aria-hidden
+                            />
+                        </button>
+                        <span className='font-mono text-micro tabular text-muted-bone'>
+                            across {repoCount} repos
+                        </span>
+                    </div>
                 </div>
             </div>
 
@@ -750,6 +1519,10 @@ export const Constellation: FC<OpenSourceProps> = ({ openSource }): ReactNode =>
                 onClose={() => setSheetOpen(false)}
                 contributions={contributions}
                 prCount={prCount}
+                stars={stars}
+                period={period}
+                focusRepoId={sheetRepoId}
+                onClearFocusRepo={() => setSheetRepoId(null)}
             />
         </section>
     )

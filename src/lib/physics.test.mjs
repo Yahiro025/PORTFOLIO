@@ -30,12 +30,16 @@ const {
     hitTestCards,
     horizonArcRadius,
     initialFocusState,
+    keplerShear,
     orbPath,
     ORB_PATH,
     projectOrbitCard,
     satelliteEnvelope,
+    stageTargetAngle,
     stepCapture,
-    stepSatellite
+    stepOrreryBody,
+    stepSatellite,
+    ballisticCapturePoint
 } = await import('./physics.ts')
 
 const approx = (actual, expected, tolerance = 1e-9, message = '') => {
@@ -646,6 +650,149 @@ test('story window diff clamps positional windows and returns exact sets', () =>
         assert.deepEqual(add, [...nextSet].filter(value => !previousSet.has(value)))
         assert.deepEqual(remove, [...previousSet].filter(value => !nextSet.has(value)))
         for (const value of add) assert.ok(!remove.includes(value))
+
+        return true
+    })
+})
+
+test('keplerShear is bounded, finite, and faster on inner orbits than outer orbits', () => {
+    assert.ok(keplerShear(130) > keplerShear(240))
+    assert.ok(keplerShear(240) > keplerShear(540))
+    approx(keplerShear(240, 240), 1)
+
+    forAll(record({ r: weird, ref: weird }), ({ r, ref }) => {
+        const shear = keplerShear(r, ref)
+        assertFinite(shear, 'keplerShear')
+        assert.ok(shear >= 0.58 && shear <= 1.55)
+
+        return true
+    })
+})
+
+test('stageTargetAngle keeps visible planets in place and slews occluded ones onto stage', () => {
+    // Already visible on left stage: no slew needed.
+    assert.equal(stageTargetAngle(Math.PI, 200, 600, 450, 1440, 900, 860, 64), null)
+
+    // Off-screen below bottom edge (y = 450 + 520 = 970 > 900 - 64): returns a visible target angle.
+    const slewed = stageTargetAngle(Math.PI / 2, 520, 600, 450, 1440, 900, 860, 64)
+    assert.notEqual(slewed, null)
+    assertFinite(slewed, 'slewed angle')
+    const sx = 600 + Math.cos(slewed) * 520
+    const sy = 450 + Math.sin(slewed) * 520
+    assert.ok(sx >= 64 && sx <= 860 && sy >= 64 && sy <= 900 - 64, `slewed onto stage: (${sx}, ${sy})`)
+
+    // Behind right-side PR veil (x = 600 + 340 = 940 > 860): slews left of veil.
+    const fromVeil = stageTargetAngle(0, 340, 600, 450, 1440, 900, 860, 64)
+    assert.notEqual(fromVeil, null)
+    assert.ok(600 + Math.cos(fromVeil) * 340 <= 860)
+
+    // Inside top-left headline exclusion box: slews into the lower-left stage pocket near preferredY.
+    const exclude = { left: 0, top: 0, right: 480, bottom: 420 }
+    const fromHeadline = stageTargetAngle(-Math.PI * 0.78, 420, 648, 468, 1440, 900, 820, 64, exclude, 680)
+    assert.notEqual(fromHeadline, null)
+    const hx = 648 + Math.cos(fromHeadline) * 420
+    const hy = 468 + Math.sin(fromHeadline) * 420
+    assert.ok(hx > exclude.right || hy > exclude.bottom, `slewed clear of headline box: (${hx}, ${hy})`)
+    assert.ok(hy > 500, `preferred lower stage pocket near row y=680: (${hx}, ${hy})`)
+
+    forAll(record({
+        angle: weird, radiusPx: weird, cx: weird, cy: weird,
+        width: weird, height: weird, veilX: weird, margin: weird
+    }), v => {
+        const out = stageTargetAngle(v.angle, v.radiusPx, v.cx, v.cy, v.width, v.height, v.veilX, v.margin)
+        if (out !== null) {
+            assertFinite(out, 'stageTargetAngle')
+            assert.ok(out >= -Math.PI && out <= Math.PI)
+        }
+
+        return true
+    })
+})
+
+test('stepOrreryBody applies time dilation, cursor pull, shockwave, and recovers from non-finite inputs', () => {
+    const makeBody = (radius = 195, duration = 20) => ({
+        radius,
+        duration,
+        angle: 0,
+        omega: 0,
+        pullX: 0,
+        pullY: 0,
+        waveOffset: 0,
+        moonDuration: 12,
+        moonAngle: 0,
+        x: 0,
+        y: 0
+    })
+
+    const free = stepOrreryBody(makeBody(), {
+        dt: 0.05, scale: 1, cx: 500, cy: 400, spinVel: 0,
+        lockMode: 'none', slewTarget: null, pointerX: null, pointerY: null,
+        waveRadius: 0, waveStrength: 0
+    })
+    const locked = stepOrreryBody(makeBody(), {
+        dt: 0.05, scale: 1, cx: 500, cy: 400, spinVel: 0,
+        lockMode: 'direct', slewTarget: null, pointerX: null, pointerY: null,
+        waveRadius: 0, waveStrength: 0
+    })
+    assert.ok(locked.angle < free.angle * 0.2, 'direct lock dilates orbital speed')
+
+    // Cursor near planet attracts it toward pointer.
+    const pulled = stepOrreryBody(makeBody(200, 20), {
+        dt: 0.05, scale: 1, cx: 500, cy: 400, spinVel: 0,
+        lockMode: 'none', slewTarget: null, pointerX: 740, pointerY: 430,
+        waveRadius: 0, waveStrength: 0
+    })
+    assert.ok(pulled.pullX > 0 && pulled.pullY > 0, 'cursor gravity pulls planet toward pointer')
+
+    // Shockwave passing planet's orbital radius pushes it radially outward.
+    const waved = stepOrreryBody(makeBody(200, 20), {
+        dt: 0.05, scale: 1, cx: 500, cy: 400, spinVel: 0,
+        lockMode: 'none', slewTarget: null, pointerX: null, pointerY: null,
+        waveRadius: 200, waveStrength: 12
+    })
+    assert.ok(waved.waveOffset > 0, 'shockwave displaces planet outward')
+
+    forAll(record({
+        radius: weird, duration: weird, angle: weird, omega: weird,
+        pullX: weird, pullY: weird, waveOffset: weird, moonDuration: weird, moonAngle: weird,
+        dt: weird, scale: weird, cx: weird, cy: weird, spinVel: weird,
+        lockMode: oneOf('none', 'direct', 'row'),
+        slewTarget: oneOf(null, 0, -1.5, NaN),
+        pointerX: oneOf(null, 300, NaN, Infinity),
+        pointerY: oneOf(null, 300, NaN, -Infinity),
+        waveRadius: weird, waveStrength: weird
+    }), v => {
+        const body = stepOrreryBody({
+            radius: v.radius, duration: v.duration, angle: v.angle, omega: v.omega,
+            pullX: v.pullX, pullY: v.pullY, waveOffset: v.waveOffset,
+            moonDuration: v.moonDuration, moonAngle: v.moonAngle, x: NaN, y: NaN
+        }, {
+            dt: v.dt, scale: v.scale, cx: v.cx, cy: v.cy, spinVel: v.spinVel,
+            lockMode: v.lockMode, slewTarget: v.slewTarget,
+            pointerX: v.pointerX, pointerY: v.pointerY,
+            waveRadius: v.waveRadius, waveStrength: v.waveStrength
+        })
+        for (const key of ['radius', 'duration', 'angle', 'omega', 'pullX', 'pullY', 'waveOffset', 'moonAngle', 'x', 'y']) {
+            assertFinite(body[key], `orrery.${key}`)
+        }
+
+        return true
+    })
+})
+
+test('ballisticCapturePoint hits exact endpoints and bends smoothly between them', () => {
+    assert.deepEqual(ballisticCapturePoint(100, 200, 500, 400, 600, 450, 0), { x: 100, y: 200 })
+    assert.deepEqual(ballisticCapturePoint(100, 200, 500, 400, 600, 450, 1), { x: 500, y: 400 })
+    const mid = ballisticCapturePoint(100, 200, 500, 400, 600, 450, 0.4)
+    // Midpoint should deviate from collinear midpoint line y = 0.5x + 150.
+    assert.ok(Math.abs(mid.y - (0.5 * mid.x + 150)) > 10, 'trajectory arcs instead of flying straight')
+
+    forAll(record({
+        x0: weird, y0: weird, x1: weird, y1: weird, cx: weird, cy: weird, p: weird
+    }), v => {
+        const pt = ballisticCapturePoint(v.x0, v.y0, v.x1, v.y1, v.cx, v.cy, v.p)
+        assertFinite(pt.x, 'capture.x')
+        assertFinite(pt.y, 'capture.y')
 
         return true
     })

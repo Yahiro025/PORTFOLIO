@@ -317,30 +317,67 @@ html.js-motion .is-struck .mf-underline::after { transform: scaleX(1); transitio
 
 /* Constellation of merged work, born from the big bang. */
 @keyframes cn-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-.cn-section { z-index: 1; }
+.cn-section {
+    z-index: 1;
+    --cn-h: max(100svh, 46rem);
+    --cn-cx: 45%;
+    --cn-cy: 52%;
+}
 html.rich-motion .cn-section { margin-top: -100svh; }
-.cn-section { --cn-h: max(100svh, 46rem); }
 /* A short dwell, so the big bang can settle before the page moves on. */
 html.rich-motion .cn-section::after { content: ''; display: block; height: 25svh; }
-.cn-sticky { position: sticky; top: 0; height: var(--cn-h); overflow: hidden; }
+.cn-sticky { position: sticky; top: 0; height: var(--cn-h); overflow: hidden; touch-action: pan-y; cursor: grab; }
+.cn-sticky:active { cursor: grabbing; }
 .cn-flow { position: sticky; top: 0; height: var(--cn-h); margin-top: calc(var(--cn-h) * -1); }
-/* Orbits dissolve into the ground behind the list, so its text stays on plain bone. */
-.cn-veil { width: 48%; background: linear-gradient(to right, transparent, var(--bone) 12%); }
-.cn-anchor { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+/* Smooth 150px center-gutter feather that reaches pure bone right as the PR list column begins. */
+.cn-veil {
+    width: 52%;
+    background: linear-gradient(
+        to right,
+        transparent 0%,
+        rgb(238 235 228 / 0.22) 10%,
+        rgb(238 235 228 / 0.78) 20%,
+        rgb(238 235 228 / 0.96) 27%,
+        var(--bone) 35%
+    );
+}
+/* Subtle atmospheric halo under the top-left display headline so passing outer planets never muddy type contrast. */
+.cn-title-veil {
+    width: min(46vw, 34rem);
+    height: min(56vh, 27rem);
+    background: radial-gradient(
+        ellipse 88% 82% at 18% 36%,
+        rgb(238 235 228 / 0.84) 0%,
+        rgb(238 235 228 / 0.52) 52%,
+        transparent 100%
+    );
+}
+.cn-anchor {
+    position: absolute; left: var(--cn-cx); top: var(--cn-cy); width: 0; height: 0;
+    transition: translate 1.1s cubic-bezier(0.16, 1, 0.3, 1);
+}
+html.rich-motion .cn-section:not(.is-born) .cn-anchor {
+    translate: calc(50vw - 45vw) calc(50vh - 52vh);
+}
 .cn-field {
-    --cn-d: min(94vh, 960px, 64vw);
+    --cn-d: min(88vh, 860px, 56vw);
     --u: calc(var(--cn-d) / 640);
     position: absolute; left: 0; top: 0;
     width: var(--cn-d); height: var(--cn-d);
     translate: -50% -50%;
 }
+.cn-wheel { transform-origin: 50% 50%; }
 html.rich-motion .cn-section:not(.is-born) .cn-field { opacity: 0; scale: 0.35; }
 html.rich-motion .cn-section.is-born .cn-field {
     opacity: 1; scale: 1;
     transition: scale 1.1s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.5s ease;
 }
-.cn-ring { fill: none; stroke: var(--ink); stroke-width: 1; opacity: 0.22; vector-effect: non-scaling-stroke; transition: opacity 0.2s ease; }
-.cn-ring.is-active { opacity: 0.8; }
+.cn-ring {
+    fill: none; stroke: var(--ink); stroke-width: 1; opacity: 0.2;
+    vector-effect: non-scaling-stroke;
+    transition: opacity 0.22s ease, stroke 0.25s ease, stroke-width 0.22s ease;
+}
+.cn-ring.is-active { stroke: var(--ember); stroke-width: 1.6; opacity: 0.9; }
 .cn-track {
     position: absolute; left: 50%; top: 50%; width: 0; height: 0;
     transform-origin: 0 0;
@@ -356,36 +393,52 @@ html.rich-motion .cn-section.is-born .cn-field {
     transform-origin: 0 0;
     transform: rotate(calc(var(--a, 0deg) * -1));
 }
-.cn-field.is-born .cn-track {
+.cn-field.is-born:not(.is-physics) .cn-track {
     animation: cn-spin var(--dur, 30s) linear var(--delay, 0s) infinite;
 }
-.cn-field.is-born .cn-counter {
+.cn-field.is-born:not(.is-physics) .cn-counter {
     animation: cn-spin var(--dur, 30s) linear var(--delay, 0s) infinite reverse;
 }
-.cn-field.is-born .cn-cases {
+.cn-field.is-born:not(.is-physics) .cn-cases {
     animation: cn-spin 70s linear infinite;
 }
-.cn-field.is-paused .cn-track,
-.cn-field.is-paused .cn-counter,
-.cn-field.is-paused .cn-cases {
+.cn-field.is-paused:not(.is-physics) .cn-track,
+.cn-field.is-paused:not(.is-physics) .cn-counter,
+.cn-field.is-paused:not(.is-physics) .cn-cases {
     animation-play-state: paused;
+}
+/* Desktop physics engine drives coordinates directly on .cn-track and .cn-cases with zero CSS counter-wrappers. */
+.cn-field.is-physics .cn-offset,
+.cn-field.is-physics .cn-counter {
+    transform: none;
 }
 .cn-body {
     position: absolute; left: 0; top: 0;
     width: calc(var(--s, 20) * 2 * var(--u)); height: calc(var(--s, 20) * 2 * var(--u));
     translate: -50% -50%; border-radius: 9999px;
+    padding: 0; border: 0; cursor: pointer;
     display: grid; place-items: center;
-    transition: scale 0.22s var(--ease-out), background-color 0.35s ease;
+    transition: scale 0.24s var(--ease-out), background-color 0.35s ease, color 0.35s ease;
 }
-.cn-body.is-active { scale: 1.2; }
+.cn-body:hover, .cn-body.is-active { scale: 1.24; }
 .cn-body.is-accent { background: var(--ember); color: var(--ink); }
 .cn-body.is-ink { background: var(--ink); color: var(--bone); }
 .cn-body.is-ring { background: var(--bone); border: max(1.5px, calc(2 * var(--u))) solid var(--ink); color: var(--ink); }
+.cn-body.is-ring.is-active { border-color: var(--ember); }
 .cn-label {
-    position: absolute; left: calc(var(--s, 20) * var(--u) + 8 * var(--u)); top: 0;
-    translate: 0 -50%; white-space: nowrap; line-height: 1;
-    font-family: var(--font-geist-mono); font-size: calc(8 * var(--u)); color: var(--muted-on-bone);
+    position: absolute; left: calc(var(--s, 20) * var(--u) + 9 * var(--u)); top: 0;
+    translate: 0 -50%; white-space: nowrap; line-height: 1; pointer-events: none;
+    font-family: var(--font-geist-mono); font-size: max(10px, calc(8.2 * var(--u))); color: var(--muted-on-bone);
+    transition: opacity 0.2s ease, color 0.2s ease, translate 0.2s var(--ease-out);
 }
+.cn-label.is-hover-only { opacity: 0; translate: -4px -50%; }
+.cn-label.is-active {
+    opacity: 1; translate: 2px -50%;
+    color: var(--ink); font-weight: 600;
+    background: color-mix(in oklab, var(--bone) 88%, transparent);
+    padding: 3px 7px; border-radius: 9999px; border: 1px solid color-mix(in oklab, var(--ink) 20%, transparent);
+}
+.cn-label-meta { margin-left: 0.3em; color: var(--muted-on-bone); font-weight: 400; }
 .cn-moon {
     position: absolute; left: 0; top: 0;
     width: calc(6.8 * var(--u)); height: calc(6.8 * var(--u));
@@ -401,15 +454,30 @@ html.rich-motion .cn-section.is-born .cn-field {
 .cn-cases { transform-origin: 50% 50%; pointer-events: none; }
 .cn-center {
     --cn-c: clamp(124px, 16vh, 144px);
+    left: var(--cn-cx); top: var(--cn-cy);
     width: var(--cn-c); height: var(--cn-c);
     margin: calc(var(--cn-c) / -2) 0 0 calc(var(--cn-c) / -2);
     transform: scale(0.28);
     transform-origin: 50% 50%; cursor: pointer;
-    transition: transform 0.4s var(--ease-out), background-color 0.35s ease;
+    transition: transform 0.4s var(--ease-out), translate 1.1s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.35s ease;
 }
-html.rich-motion .cn-section:not(.is-born) .cn-center { opacity: 0; }
-html.rich-motion .cn-section.is-born .cn-center { opacity: 1; transition: transform 0.4s var(--ease-out), opacity 0.5s ease, background-color 0.35s ease; }
+.cn-center::after {
+    content: ''; position: absolute; inset: -13%; border-radius: 50%;
+    border: 1.5px dashed var(--ink); opacity: 0; pointer-events: none;
+    transition: opacity 0.25s ease;
+}
+html.rich-motion .cn-section:not(.is-born) .cn-center {
+    opacity: 0;
+    translate: calc(50vw - 45vw) calc(50vh - 52vh);
+}
+html.rich-motion .cn-section.is-born .cn-center {
+    opacity: 1;
+    transition: transform 0.4s var(--ease-out), translate 1.1s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.5s ease, background-color 0.35s ease;
+}
 .cn-center:hover, .cn-center:focus-within, .cn-center.is-open { transform: scale(1); }
+.cn-center:hover::after, .cn-center:focus-within::after, .cn-center.is-open::after {
+    opacity: 0.7; animation: cta-ring 9s linear infinite;
+}
 .cn-center:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .cn-center-inner {
     opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(5px);
@@ -428,10 +496,11 @@ html.rich-motion .cn-section.is-born .cn-center { opacity: 1; transition: transf
 .cn-fly { position: fixed; left: 0; top: 0; z-index: 3; border-radius: 50%; background: var(--ember); pointer-events: none; opacity: 0; }
 .cn-fly.is-flying { opacity: 1; }
 @media (max-width: 767px) {
+    .cn-section { --cn-cx: 50%; --cn-cy: 50%; }
     .cn-sticky { position: relative; height: 108vw; }
     .cn-field { --cn-d: 76vw; }
     .cn-flow { position: relative; height: auto; margin-top: 0; padding-top: 1.5rem; }
-    .cn-veil { display: none; }
+    .cn-veil, .cn-title-veil { display: none; }
 }
 
 /* The short list: rows arrive with the big bang, and hovering one quiets the rest. */
@@ -442,9 +511,11 @@ html.rich-motion .cn-section.is-born .cn-row:nth-child(3) { transition-delay: 75
 html.rich-motion .cn-section.is-born .cn-row:nth-child(4) { transition-delay: 105ms; }
 html.rich-motion .cn-section.is-born .cn-row:nth-child(5) { transition-delay: 130ms; }
 html.rich-motion .cn-section.is-born .cn-row:nth-child(6) { transition-delay: 150ms; }
-.cn-row > a > span { transition: opacity 0.16s ease; }
+.cn-row > a > span { transition: opacity 0.18s ease; }
+.cn-row-area { opacity: 0; transition: opacity 0.2s ease; }
+.cn-row > a[data-active] .cn-row-area { opacity: 1; }
 @media (hover: hover) and (pointer: fine) {
-    .cn-rows[data-has-active='true'] a:not([data-active]) > span { opacity: 0.45; }
+    .cn-rows[data-has-active='true'] a:not([data-active]) > span { opacity: 0.38; }
 }
 
 /* Every merged pull request, in a sheet from the right. Leaves faster than it arrives. */
@@ -566,8 +637,8 @@ html.rich-motion .cn-section.is-born .cn-row:nth-child(6) { transition-delay: 15
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .mf-ring-track, .cn-track, .cn-counter, .cn-cases, .site-footer-tick i, .orbit-progress::after { animation: none !important; }
-    .cn-center, .cn-center-inner, .cn-center a { transition: none; }
+    .mf-ring-track, .cn-track, .cn-counter, .cn-cases, .cn-center::after, .site-footer-tick i, .orbit-progress::after { animation: none !important; }
+    .cn-anchor, .cn-center, .cn-center-inner, .cn-center a { transition: none; }
     .cn-track { transform: rotate(var(--a, 0deg)); }
     .cn-counter { transform: rotate(calc(var(--a, 0deg) * -1)); }
     .cn-field, .cn-row, .cn-body, .pr-sheet, .pr-sheet-panel { transition: none; }
@@ -588,6 +659,7 @@ html:is(.is-scrolled, .glyph-docked, .glyph-flying) #dock-target { width: 44px; 
 /* The scrolling copy layer passes the pointer through to the constellation beneath. */
 .cn-flow { pointer-events: none; }
 .cn-flow > * { pointer-events: auto; }
+.cn-flow > .cn-copy-guard { pointer-events: none; }
 
 /* Performance: skip layout/paint for off-screen non-sticky sections and rest infinite animations. */
 #work { content-visibility: auto; contain-intrinsic-size: auto 1200px; }
@@ -604,10 +676,12 @@ html.low-power .mf-ring-track,
 html.low-power .cn-track,
 html.low-power .cn-counter,
 html.low-power .cn-cases,
+html.low-power .cn-center::after,
 html.low-power .site-footer-tick i,
 html.low-power .orbit-progress::after { animation: none !important; }
 html.low-power .cn-track { transform: rotate(var(--a, 0deg)); }
 html.low-power .cn-counter { transform: rotate(calc(var(--a, 0deg) * -1)); }
+html.low-power .cn-anchor,
 html.low-power .cn-field,
 html.low-power .cn-center,
 html.low-power .cn-center-inner,
